@@ -24,4 +24,8 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 - `db/schema.sql`: all tables
 
 Prices come from the portal linked on [gov.il](https://www.gov.il/he/pages/cpfta_prices_regulations).
-It keeps about three days of files, so run `npm run prices` daily to avoid gaps in price history.
+It keeps about three days of files, so gaps longer than that lose price history.
+
+On the main computer, the Windows task "Muli daily prices" runs `scripts/daily-prices.ps1` at 07:00, or as soon
+as possible after that. Its log is `data/prices.log`. The task needs a Python that Windows can see outside other
+apps, so the one in `.python/` was installed with `UV_PYTHON_INSTALL_DIR` set to that folder.
