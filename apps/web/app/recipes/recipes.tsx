@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { RecipesState } from "../../lib/recipes.ts";
 import { Logo } from "../logo.tsx";
+import { openLink } from "../open-link.ts";
 import { PriceTag } from "../parts.tsx";
 
 type Screen = { show: "all" } | { show: "dish"; recipe: Recipe; id?: string } | { show: "write"; text: string; id?: string };
@@ -13,14 +14,6 @@ const WHOLE = 8; // a cake stays a whole cake
 
 const post = (body: object, signal?: AbortSignal) =>
   fetch("/api/recipes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(15_000) });
-
-/** A link from WhatsApp carries a one-time secret after "#". */
-async function openLink() {
-  const token = location.hash.slice(1);
-  if (!/^[\w-]{22}$/.test(token)) return;
-  await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-  history.replaceState(null, "", location.pathname);
-}
 
 export function Recipes() {
   const [state, setState] = useState<RecipesState | "expired" | "error">();

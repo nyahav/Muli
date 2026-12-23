@@ -14,39 +14,52 @@ export interface RecipeAnswer {
   groceries?: string;
   /** The list changed, so show it. */
   added?: boolean;
-  /** Offer a button to the recipes page. */
-  page?: boolean;
+  /** Offer a button to this page. */
+  page?: "recipes" | "week";
 }
 
-const YES = /^(כן|להוסיף|תוסיפי?|תוסיפו|הוסף|יאללה|אישור|מאשרת?|סבבה|אוקיי|אוקי|ok)( את)?( לרשימה| הכול| הכל)?$/;
+const YES = /^(כן|להוסיף|תוסיף|תוסיפי|תוסיפו|הוסף|יאללה|אישור|מאשרת?|סבבה|אוקיי|אוקי|ok)( את)?( לרשימה| הכול| הכל)?$/;
 const NO = /^(לא|לא עכשיו|לא תודה|עזוב|עזבי|ביטול|בטל|בטלי|תבטל|תבטלי)$/;
 const HAVE = /^(?:כבר )?(?:יש(?: כבר)?(?: לי| לנו)?(?: כבר)?(?: בבית)?|בלי)\s+(?!לכם|להם|בסופר)(.+)$/;
 const MISSING = /^(?:אין|נגמר|נגמרה|נגמרו|חסר|חסרה|חסרים)(?: לי| לנו)?(?: בבית)?\s+(.+)$/;
 const PEOPLE = new RegExp(`^(?:ל-?\\s*)?(\\d{1,2})(?:\\s*(?:סועדים|אנשים|מנות|איש|נפשות))?$`);
 const BROWSE = /^(ה?מתכונים( שלי)?|מתכון( חדש)?|מה לבשל( היום)?|מה מבשלים( היום)?|רעיונות( לארוחה)?)$/;
 
+type Answer = { type: "yes" } | { type: "no" } | { type: "people"; people: number } | { type: "have" | "missing"; words: string };
+
+/** Reads a reply to an open question about a dish or a week. */
+export function readAnswer(t: string): Answer | undefined {
+  if (YES.test(t)) return { type: "yes" };
+  if (NO.test(t)) return { type: "no" };
+  const people = Number(t.match(PEOPLE)?.[1]);
+  if (people >= 1 && people <= MAX_SERVINGS) return { type: "people", people };
+  const have = t.match(HAVE)?.[1], missing = t.match(MISSING)?.[1];
+  return have ? { type: "have", words: have } : missing ? { type: "missing", words: missing } : undefined;
+}
+
+/** Which ingredients of these dishes were named in "ביצים ובצל". */
+export function saidKeys(dishes: Dish[], words: string): string[] {
+  const known = new Set(dishes.flatMap((d) => d.recipe.ingredients.map((i) => i.key)));
+  return parseItems(words.replace(/^את /, "")).map((i) => [i.key, findExact(i.name.replace(/^ה/, ""))?.name].find((k) => k && known.has(k))).filter((k): k is string => !!k);
+}
+
 /** Undefined when the message has nothing to do with recipes. */
 export async function recipeChat(db: pg.PoolClient, accountId: string, message: string): Promise<RecipeAnswer | undefined> {
   const t = normalize(message);
   const draft = await readDraft(db, accountId);
-  if (draft) {
-    if (YES.test(t)) return add(db, accountId, draft);
-    if (NO.test(t)) return cancel(db, accountId);
-    const people = Number(t.match(PEOPLE)?.[1]);
-    if (people >= 1 && people <= MAX_SERVINGS) {
+  const said = draft?.kind === "recipe" ? readAnswer(t) : undefined;
+  if (draft && said) {
+    if (said.type === "yes") return add(db, accountId, draft);
+    if (said.type === "no") return cancel(db, accountId);
+    if (said.type === "people") {
+      const { people } = said;
       await db.query("update accounts set servings = $2 where id = $1", [accountId, people]);
       return show(db, accountId, await writeDraft(db, accountId, rescale(draft.dishes, people)), true);
     }
-    const have = t.match(HAVE)?.[1], missing = t.match(MISSING)?.[1];
-    const about = have ?? missing;
-    if (about) {
-      const known = new Set(draft.dishes.flatMap((d) => d.recipe.ingredients.map((i) => i.key)));
-      const said = parseItems(about.replace(/^את /, "")).map((i) => [i.key, findExact(i.name.replace(/^ה/, ""))?.name ?? i.key]).map((keys) => keys.find((k) => known.has(k!)));
-      if (said.some(Boolean)) {
-        const keys = said.filter((k): k is string => !!k);
-        const dishes = draft.dishes.map((d) => ({ ...d, have: have ? [...new Set([...d.have, ...keys])] : d.have.filter((k) => !keys.includes(k)) }));
-        return show(db, accountId, await writeDraft(db, accountId, dishes), true);
-      }
+    const keys = saidKeys(draft.dishes, said.words);
+    if (keys.length) {
+      const dishes = draft.dishes.map((d) => ({ ...d, have: said.type === "have" ? [...new Set([...d.have, ...keys])] : d.have.filter((k) => !keys.includes(k)) }));
+      return show(db, accountId, await writeDraft(db, accountId, dishes), true);
     }
   }
   const own = (await savedRecipes(db, accountId)).map((r) => r.recipe);
@@ -60,7 +73,7 @@ export async function recipeChat(db: pg.PoolClient, accountId: string, message: 
   const request = readRecipeRequest(message, own);
   if (!request) return undefined;
   if (request.unknown) {
-    return { page: true, text: `אני עוד לא מכיר מתכון ל${/^[a-z0-9]/i.test(request.unknown) ? "-" : ""}${request.unknown}. אפשר להדביק כאן מתכון עם המצרכים, ואהפוך אותו לרשימת קניות.` };
+    return { page: "recipes", text: `אני עוד לא מכיר מתכון ל${/^[a-z0-9]/i.test(request.unknown) ? "-" : ""}${request.unknown}. אפשר להדביק כאן מתכון עם המצרכים, ואהפוך אותו לרשימת קניות.` };
   }
   const dishes = await planRequest(db, accountId, request);
   const answer = await show(db, accountId, await writeDraft(db, accountId, dishes), request.servings !== undefined);
@@ -121,8 +134,8 @@ function browse(own: string[]): RecipeAnswer {
   const day = Math.floor(Date.now() / 86_400_000);
   const today = [0, 1, 2, 3, 4].map((i) => ideas[(day * 5 + i) % ideas.length]!).filter((n, i, all) => all.indexOf(n) === i);
   return {
-    page: true,
+    page: "recipes",
     text: [own.length && `*המתכונים שלכם:*\n${own.slice(0, 10).map((n) => `• ${n}`).join("\n")}`, `*רעיונות להיום:*\n${today.map((n) => `• ${n}`).join("\n")}`,
-      'כתבו שם של מנה ולכמה, למשל "שקשוקה ל-4", או הדביקו כאן מתכון.'].filter(Boolean).join("\n\n"),
+      'כתבו שם של מנה ולכמה, למשל "שקשוקה ל-4", או הדביקו כאן מתכון. לכמה ימים יחד: "תכנון שבועי".'].filter(Boolean).join("\n\n"),
   };
 }

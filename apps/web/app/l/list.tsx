@@ -76,10 +76,10 @@ export function List() {
         <AddForm onAdd={() => setClosed(false)} />
         {!shopping && <Summary total={total} />}
         {!shopping && (
-          <Link className="cook" href="/recipes">
-            <strong>מתכונים</strong>
-            <small>{basket.recipes?.length ? `בסל: ${basket.recipes.map((r) => `${r.name} ל-${r.servings}`).join(", ")}` : "מה מבשלים השבוע?"}</small>
-          </Link>
+          <nav className="cooks">
+            <Link className="cook" href="/week"><strong>השבוע</strong><small>מה אוכלים כל יום</small></Link>
+            <Link className="cook" href="/recipes"><strong>מתכונים</strong><small>{basket.recipes?.length ? `${basket.recipes.length === 1 ? "מנה אחת" : `${basket.recipes.length} מנות`} בסל` : "מה מבשלים?"}</small></Link>
+          </nav>
         )}
         {!basket.items.length && (
           <section className="empty">

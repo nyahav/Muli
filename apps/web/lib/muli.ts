@@ -4,12 +4,14 @@ import { createLink } from "./access.ts";
 import { activeBasketId, addItems, choose, finishBasket, readBasket } from "./basket.ts";
 import { type RecipeAnswer, recipeButton, recipeChat } from "./recipe-chat.ts";
 import { takeOffByName } from "./recipes.ts";
+import { weekButton, weekChat } from "./week-chat.ts";
 import { HOME_BRANCH, formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
 
 const HELLO = "היי, אני מלי. עגלה עם ראש על הגלגלים 🛒";
 const HELP = `*מה אפשר לכתוב לי:*
 • מה חסר: "חלב 2, ביצים ועגבניות"
 • מה מבשלים: "שקשוקה ל-4", או להדביק מתכון
+• "תכנון שבועי", לארוחות של כל השבוע
 • "מתכונים", לרעיונות ולמתכונים שלכם
 • "תוריד חלב"
 • "כמה עולה קוטג"
@@ -45,7 +47,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   };
 
   for (const m of messages) {
-    if (m.type === "button" && await useRecipe(await recipeButton(db, accountId, m.body ?? ""))) continue;
+    if (m.type === "button" && await useRecipe(await recipeButton(db, accountId, m.body ?? "") ?? await weekButton(db, accountId, m.body ?? ""))) continue;
     if (m.type === "button") {
       showTotal = true;
       const name = await answerChoice(db, accountId, m.body ?? "");
@@ -56,7 +58,8 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       parts.push("אני קורא רק טקסט בינתיים. אפשר לכתוב?");
       continue;
     }
-    if (await useRecipe(await recipeChat(db, accountId, m.body.slice(0, 4000)))) continue;
+    const body = m.body.slice(0, 4000);
+    if (await useRecipe(await weekChat(db, accountId, body) ?? await recipeChat(db, accountId, body))) continue;
     const p = parseMessage(m.body.slice(0, 4000));
     switch (p.intent) {
       case "add": await add(p.items); break;
@@ -100,7 +103,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   if (waiting) {
     parts.push(recipe!.text!);
     buttons = waiting;
-  } else if (recipe?.page) link ??= await createLink(db, accountId, "recipes");
+  } else if (recipe?.page) link ??= await createLink(db, accountId, recipe.page);
   if (showTotal && !waiting) {
     const total = await totalReply(db, accountId);
     parts.push(total.text);

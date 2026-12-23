@@ -68,6 +68,9 @@ test("page changes can be repeated safely, and never touch another basket", () =
 test("greets by the new name and the old one", () => {
   for (const t of ["מלי", "היי מלי", "תגידו למלי", "היי מולי"]) assert.equal(parseMessage(t).intent, "hello", t);
 });
+test("final letters in commands", () => {
+  for (const t of ["תוסיף חלב", "תוסיפי חלב", "תוסיפו חלב", "תקני חלב"]) { const p = parseMessage(t); assert.equal(p.intent === "add" && p.items[0]!.name, "חלב", t); }
+});
 test("remove", () => {
   for (const t of ["תוריד את החלב", "בלי חלב", "מחק חלב"]) {
     const p = parseMessage(t);

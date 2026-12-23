@@ -93,7 +93,7 @@ const isItem = (text: string) => findDepartment(takeQuantity(normalize(text)).na
 function toItem(chunk: string, raw: string): ParsedItem {
   let t = normalize(chunk)
     .replace(/^(?:[-•·+]+|\d+[.)](?=\s))\s*/, "")
-    .replace(/^(?:אני |אנחנו )?(?:צריך|צריכה|צריכים|חסר לי|חסר|חסרים|תוסיפי?|תוסיפו|להוסיף|לקנות|תקנו?|גם|עוד)\s+/, "");
+    .replace(/^(?:אני |אנחנו )?(?:צריך|צריכה|צריכים|חסר לי|חסר|חסרים|תוסיף|תוסיפי|תוסיפו|להוסיף|לקנות|תקנה|תקני|תקנו|גם|עוד)\s+/, "");
   const optional = /(^|\s)ו?אם יש(\s|$)/.test(t);
   if (optional) t = t.replace(/(^|\s)ו?אם יש(\s|$)/, " ").replace(/^\s*(?:אז\s+)?/, "").trim();
   const { name, quantity, unit } = takeQuantity(t);
