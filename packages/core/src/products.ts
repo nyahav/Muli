@@ -1,4 +1,5 @@
 import { findDepartment, findExact, normalize } from "./catalog.ts";
+import { shownQuantity } from "./format.ts";
 import type { Unit } from "./parse.ts";
 import { RULES } from "./rules.ts";
 
@@ -77,8 +78,9 @@ export function matchProduct(shelf: Listed[], words: string, chosenId?: string):
 }
 
 /** What this much of the product costs. "about" means we had to assume a weight. */
-export function cost(need: Need, p: Product): { total: number; about: boolean } {
-  const { quantity: q, unit } = need;
+export function cost(need: Need, p: Product): { total: number; about: boolean; packs?: number } {
+  const { unit } = need;
+  const q = unit === "piece" ? shownQuantity(need) : need.quantity;
   const grams = unit === "kg" ? q * 1000 : unit === "g" ? q : undefined;
   const millilitres = unit === "l" ? q * 1000 : unit === "ml" ? q : undefined;
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -89,17 +91,17 @@ export function cost(need: Need, p: Product): { total: number; about: boolean } 
     // "עגבניות" with no number means about a kilo, but "אבטיח" means one watermelon.
     const each = rule?.kg;
     const some = ["ירקות ופירות", "בשר, עוף ודגים"].includes(findDepartment(need.name) ?? "") ? 1 : 0.2; // cheese, nuts, spices
-    const kilos = unit === "unit" && each && (q > 1 || each >= 0.5) ? q * each : q * some;
+    const kilos = unit === "piece" ? q * (each ?? 0.2) : unit === "unit" && each && (q > 1 || each >= 0.5) ? q * each : q * some;
     return { total: round(kilos * priceNow(p)), about: true };
   }
   const wanted = p.size?.of === "g" ? grams : p.size?.of === "ml" ? millilitres : undefined;
   let packs = Math.max(1, Math.ceil(q));
   if (wanted !== undefined) packs = Math.max(1, Math.ceil(wanted / p.size!.amount - 0.02)); // 2% slack: 975 g counts as a kilo
   else if (grams !== undefined || millilitres !== undefined) packs = 1;
-  else if (unit === "unit" && rule?.pieces && q >= 6) packs = Math.ceil(q / rule.pieces);
+  else if (rule?.pieces && (unit === "piece" || (unit === "unit" && q >= 6))) packs = Math.ceil(q / rule.pieces);
   const deals = p.promo ? Math.floor(packs / p.promo.qty) : 0;
   const total = p.promo ? deals * p.promo.total + (packs - deals * p.promo.qty) * p.price : packs * p.price;
-  return { total: round(total), about: wanted === undefined && (grams !== undefined || millilitres !== undefined) };
+  return { total: round(total), packs, about: wanted === undefined && (grams !== undefined || millilitres !== undefined) };
 }
 
 export interface Priced extends Need { optional: boolean; match?: Match; product?: Product }

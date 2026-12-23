@@ -1,12 +1,16 @@
-import { type ParsedItem, type Product, basketTotal, countItems, formatList, options, parseMessage, priceNow } from "@muli/core";
+import { type ParsedItem, type Product, basketTotal, countItems, formatList, options, parseItems, parseMessage, priceNow } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
 import { activeBasketId, addItems, choose, finishBasket, readBasket } from "./basket.ts";
+import { type RecipeAnswer, recipeButton, recipeChat } from "./recipe-chat.ts";
+import { takeOffByName } from "./recipes.ts";
 import { HOME_BRANCH, formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
 
 const HELLO = "היי, אני מלי. עגלה עם ראש על הגלגלים 🛒";
 const HELP = `*מה אפשר לכתוב לי:*
 • מה חסר: "חלב 2, ביצים ועגבניות"
+• מה מבשלים: "שקשוקה ל-4", או להדביק מתכון
+• "מתכונים", לרעיונות ולמתכונים שלכם
 • "תוריד חלב"
 • "כמה עולה קוטג"
 • "כמה יוצא", למחיר של כל הסל
@@ -25,8 +29,23 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   let listChanged = false;
   let showList = false;
   let showTotal = false;
+  let recipe: RecipeAnswer | undefined;
+  /** Handles the recipe part of a message, and returns true when nothing is left for the list. */
+  const useRecipe = async (answer: RecipeAnswer | undefined) => {
+    if (!answer) return false;
+    recipe = answer;
+    if (answer.added) showList = true;
+    if (answer.groceries) await add(parseItems(answer.groceries));
+    return true;
+  };
+  const add = async (items: ParsedItem[]) => {
+    const already = await addItems(db, await activeBasketId(db, accountId), items);
+    if (already.length) parts.push(`כבר ברשימה: ${already.join(", ")}.`);
+    if (items.length) listChanged = true;
+  };
 
   for (const m of messages) {
+    if (m.type === "button" && await useRecipe(await recipeButton(db, accountId, m.body ?? ""))) continue;
     if (m.type === "button") {
       showTotal = true;
       const name = await answerChoice(db, accountId, m.body ?? "");
@@ -37,14 +56,10 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       parts.push("אני קורא רק טקסט בינתיים. אפשר לכתוב?");
       continue;
     }
+    if (await useRecipe(await recipeChat(db, accountId, m.body.slice(0, 4000)))) continue;
     const p = parseMessage(m.body.slice(0, 4000));
     switch (p.intent) {
-      case "add": {
-        const already = await addItems(db, await activeBasketId(db, accountId), p.items);
-        if (already.length) parts.push(`כבר ברשימה: ${already.join(", ")}.`);
-        if (p.items.length) listChanged = true;
-        break;
-      }
+      case "add": await add(p.items); break;
       case "remove": {
         const { removed, missing } = await removeItems(db, accountId, p.items);
         if (removed.length) parts.push(`הורדתי: ${removed.join(", ")}.`);
@@ -69,7 +84,10 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     }
   }
 
-  if (listChanged || showList) {
+  const waiting = (recipe as RecipeAnswer | undefined)?.buttons; // a question about a recipe comes before the list
+  if (recipe?.text && !waiting) parts.unshift(recipe.text);
+  if (waiting && listChanged) parts.push("את השאר הוספתי לרשימה.");
+  else if (listChanged || showList) {
     const { items } = await readBasket(db, accountId);
     const left = items.filter((i) => !i.checked);
     const bought = items.length - left.length;
@@ -79,7 +97,11 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     link = await createLink(db, accountId);
   }
   let buttons: Reply["buttons"];
-  if (showTotal) {
+  if (waiting) {
+    parts.push(recipe!.text!);
+    buttons = waiting;
+  } else if (recipe?.page) link ??= await createLink(db, accountId, "recipes");
+  if (showTotal && !waiting) {
     const total = await totalReply(db, accountId);
     parts.push(total.text);
     buttons = total.buttons;
@@ -97,7 +119,8 @@ async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedIt
   const removed: string[] = [], missing: string[] = [];
   for (const i of items) {
     const r = await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [basket, i.key]);
-    (r.rowCount ? removed : missing).push(i.name);
+    const dish = r.rowCount ? undefined : await takeOffByName(db, accountId, i.name);
+    (r.rowCount || dish ? removed : missing).push(dish ? `המצרכים ל${dish}` : i.name);
   }
   return { removed, missing };
 }

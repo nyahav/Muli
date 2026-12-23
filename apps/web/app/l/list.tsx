@@ -1,9 +1,11 @@
 "use client";
 
-import { type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, type Total, basketTotal, cost, countItems, formatAmount, formatSize, priceNow } from "@muli/core";
+import { type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, type Total, basketTotal, cost, countItems, formatAmount, formatSize, priceNow, shownQuantity } from "@muli/core";
+import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Change, LOADING, createListStore } from "../../lib/list-store.ts";
 import { Logo } from "../logo.tsx";
+import { PriceTag, shekels } from "../parts.tsx";
 
 const store = createListStore();
 const MODE = "muli-shopping";
@@ -73,6 +75,12 @@ export function List() {
       <main>
         <AddForm onAdd={() => setClosed(false)} />
         {!shopping && <Summary total={total} />}
+        {!shopping && (
+          <Link className="cook" href="/recipes">
+            <strong>מתכונים</strong>
+            <small>{basket.recipes?.length ? `בסל: ${basket.recipes.map((r) => `${r.name} ל-${r.servings}`).join(", ")}` : "מה מבשלים השבוע?"}</small>
+          </Link>
+        )}
         {!basket.items.length && (
           <section className="empty">
             <h2>{closed ? "הסל סגור." : "הרשימה ריקה"}</h2>
@@ -141,14 +149,14 @@ function Summary({ total: t }: { total: Total }) {
   return notes.length ? <p className="note">{notes.join(" ")}</p> : null;
 }
 
-const shekels = (n: number) => `${n.toFixed(2)} ₪`;
-
 function Name({ item }: { item: BasketItem }) {
   const { product, match } = item;
+  // "קמח, 1.4 ק"ג" means two packages. A plain count already says how many.
+  const packs = product && item.unit !== "unit" ? cost(item, product).packs ?? 1 : 1;
   return (
     <span className="name">
       {item.name}{item.optional && <small> (אם יש)</small>}
-      {product && <small className="line"><bdi>{product.name}</bdi></small>}
+      {product && <small className="line"><bdi>{product.name}</bdi>{packs > 1 && ` × ${packs}`}</small>}
       {match === "ask" && <small className="line choose">איזה מוצר?</small>}
       {match === "none" && <small className="line">בלי מחיר</small>}
     </span>
@@ -182,6 +190,7 @@ const STEP: Partial<Record<BasketItem["unit"], number>> = { kg: 0.5, l: 0.5, g: 
 function Item({ item, open, toggle }: { item: BasketItem; open: boolean; toggle: () => void }) {
   const step = STEP[item.unit] ?? 1;
   const change = (c: Change) => () => store.change(c);
+  const now = shownQuantity(item);
   const setTo = (quantity: number) => change({ type: "quantity", key: item.key, quantity: Math.round(quantity * 100) / 100 });
   return (
     <li>
@@ -193,12 +202,13 @@ function Item({ item, open, toggle }: { item: BasketItem; open: boolean; toggle:
         <div className="details">
           <div className="controls">
             <div className="stepper" role="group" aria-label={`כמות: ${item.name}`}>
-              <button aria-label="עוד" disabled={item.quantity + step > MAX_QUANTITY} onClick={setTo(item.quantity + step)}>+</button>
-              <output>{item.quantity}</output>
-              <button aria-label="פחות" disabled={item.quantity - step <= 0} onClick={setTo(item.quantity - step)}>−</button>
+              <button aria-label="עוד" disabled={now + step > MAX_QUANTITY} onClick={setTo(now + step)}>+</button>
+              <output>{now}</output>
+              <button aria-label="פחות" disabled={now - step <= 0} onClick={setTo(now - step)}>−</button>
             </div>
             <button className="remove" onClick={change({ type: "remove", key: item.key })}>להוריד מהרשימה</button>
           </div>
+          {item.recipes && <p className="note">ל{item.recipes.join(" ול")}</p>}
           <Products item={item} />
         </div>
       )}
@@ -242,11 +252,6 @@ function Products({ item }: { item: BasketItem }) {
       <p className="note">מחירים מ-<bdi>{found.asOf}</bdi>. המחיר הקובע הוא בקופה.</p>
     </>
   );
-}
-
-function PriceTag({ price, deal, about = false }: { price: number; deal?: boolean; about?: boolean }) {
-  const [whole, agorot] = price.toFixed(2).split(".");
-  return <bdi dir="ltr" className={deal ? "tag deal" : "tag"} role="img" aria-label={`${about ? "בערך " : ""}${whole}.${agorot} ₪`}>{whole}<sup>{agorot}</sup></bdi>;
 }
 
 /** Saves the page itself on the phone, so it also opens in a store without reception. */

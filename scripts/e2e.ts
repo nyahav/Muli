@@ -24,7 +24,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev"
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown) => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : info); failed += ok ? 0 : 1; };
 const post = (text: string | null, id: string = randomUUID(), secret = SECRET) => {
-  const message = text?.startsWith("pick:") ? { id, from: PHONE, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
+  const message = /^(pick|recipe):/.test(text ?? "") ? { id, from: PHONE, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
     : text === null ? { id, from: PHONE, type: "audio" } : { id, from: PHONE, type: "text", text: { body: text } };
   const body = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "1" }, messages: [message] } }] }] });
   return fetch(hook, { method: "POST", body, headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") } });
@@ -102,6 +102,48 @@ try {
   await say("סל חדש", "חיתולים");
   r = await say("כמה יוצא");
   check("never asks the same thing twice", !r[0]!.includes("איזה מהם") && /: [\d.]+ ₪/.test(r[0]!), r);
+  await say("סל חדש", "עגבניות 3");
+  r = await say("שקשוקה ל-2");
+  check("recipe asks before adding", r[0]!.includes("*שקשוקה ל-2*") && r[0]!.includes("• 4 ביצים") && /יש בבית:.*שמן זית/.test(r[0]!) && r[0]!.includes("₪") && buttons.length === 2, r);
+  const stale = buttons[0]!;
+  r = await say("יש ביצים ובצל");
+  check("leaves out what is at home", !r[0]!.includes("4 ביצים") && !r[0]!.includes("1 בצל") && r[0]!.includes("• 4 עגבניות"), r);
+  r = await say("אין שמן זית");
+  check("adds what ran out", r[0]!.includes("• 1½ כפות שמן זית") && !/יש בבית:.*שמן זית/.test(r[0]!), r);
+  await say("יש שמן זית");
+  r = await say("ל-4");
+  check("more people, same answers", r[0]!.includes("שקשוקה ל-4") && r[0]!.includes("• 8 עגבניות") && !r[0]!.includes("8 ביצים"), r);
+  r = await say(stale);
+  check("old button does nothing", r[0]!.includes("כבר לא בתוקף"), r);
+  r = await say(buttons[0] ?? "כן");
+  r = r[0]!.includes("הוספתי") ? r : await say("כן");
+  check("recipe joins the list", r[0]!.includes("הוספתי את המצרכים לשקשוקה") && r[0]!.includes("• עגבניות × 11"), r);
+  r = await say("תוריד את השקשוקה");
+  check("removing it keeps their own items", r[0]!.includes("עגבניות × 3") && r[0]!.includes("פריט אחד"), r);
+  r = await say("בשישי דגים מרוקאים, חלה וסלט גזר, ל-4");
+  check("a whole dinner", r[0]!.includes("דגים מרוקאים ל-4 וסלט גזר ל-4") && r[0]!.includes("את השאר הוספתי לרשימה") && buttons.length === 2, r);
+  r = await say("לא עכשיו");
+  check("no means no", r[0]!.includes("לא הוספתי"), r);
+  r = await say("עוגיות של סבתא\nל-6 מנות\nמצרכים:\n2 כוסות קמח\n200 גרם חמאה\nחצי כוס סוכר\nאופן ההכנה:\nמערבבים ואופים");
+  check("pasted recipe", r[0]!.includes("עוגיות של סבתא ל-6") && r[0]!.includes("• 200 גרם חמאה"), r);
+  await say("כן");
+  r = await say("מתכונים");
+  check("recipe is remembered", r[0]!.includes("• עוגיות של סבתא") && link.includes("/recipes#"), r);
+  r = await say("עוגיות של סבתא");
+  check("saved recipe by name", r[0]!.includes("עוגיות של סבתא ל-6"), r);
+  r = await say("מתכון לסופלה");
+  check("honest about unknown dishes", r[0]!.includes("לא מכיר"), r);
+  const page = await (await fetch(`${site}/api/recipes`, { headers: { cookie } })).json();
+  check("recipes page data", page.own.length === 2 && page.inBasket.length === 1 && page.servings === 4, page);
+  const mine = page.own.find((x: { recipe: { name: string } }) => x.recipe.name === "עוגיות של סבתא");
+  const both = await (await send("/api/recipes", { type: "add", recipe: mine.recipe, servings: 12, have: [] }, cookie)).json();
+  const list = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
+  check("adding again replaces, not doubles", both.inBasket.length === 1 && list.items.find((i: { key: string }) => i.key === "חמאה").quantity === 400, list);
+  check("recipe price", (await (await send("/api/recipes", { type: "cost", recipe: mine.recipe, servings: 6, have: [] }, cookie)).json()).total.total > 0);
+  check("bad recipe refused", (await send("/api/recipes", { type: "add", recipe: { name: "x" }, servings: 4, have: [] }, cookie)).status === 400);
+  await send("/api/recipes", { type: "takeOff", id: both.inBasket[0].id }, cookie);
+  const gone = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
+  check("taking it off clears its items", !gone.items.some((i: { key: string }) => i.key === "חמאה") && gone.items.some((i: { key: string }) => i.key === "חלה"), gone);
   await say("מחק אותי");
   r = await say("כן, למחוק");
   check("deleted", r[0] === "מחקתי הכול.", r);

@@ -1,0 +1,154 @@
+import { randomBytes } from "node:crypto";
+import {
+  type Dish, type Need, type Recipe, type RecipeRequest, type Total, addNeed, basketTotal, combine, dishKey, factorOf, findDepartment, OTHER, planDish, shoppingFor, toBuy,
+} from "@muli/core";
+import type pg from "pg";
+import { activeBasketId, matcher } from "./basket.ts";
+import { pool } from "./db.ts";
+
+const MAX_RECIPES = 200;
+const WHOLE = 8; // a cake for 10 stays a whole cake when 4 people come
+
+export interface Saved { id: string; recipe: Recipe }
+interface Part extends Need { key: string }
+
+export async function savedRecipes(db: pg.PoolClient, accountId: string): Promise<Saved[]> {
+  return (await db.query("select id, recipe from recipes where account_id = $1 order by updated_at desc", [accountId])).rows;
+}
+
+/** Saves by name. With an id, replaces that recipe even if its name changed. */
+export async function saveRecipe(db: pg.PoolClient, accountId: string, recipe: Recipe, id?: string): Promise<void> {
+  const key = dishKey(recipe.name);
+  if (id) await db.query("delete from recipes where account_id = $1 and id = $2 and name_key <> $3", [accountId, id, key]);
+  await db.query(
+    `insert into recipes (account_id, name_key, recipe)
+     select $1, $2, $3 where exists (select 1 from recipes where account_id = $1 and name_key = $2) or (select count(*) from recipes where account_id = $1) < ${MAX_RECIPES}
+     on conflict (account_id, name_key) do update set recipe = excluded.recipe, updated_at = now()`, [accountId, key, JSON.stringify(recipe)]);
+}
+
+export async function deleteRecipe(db: pg.PoolClient, accountId: string, id: string): Promise<void> {
+  await db.query("delete from recipes where account_id = $1 and id = $2", [accountId, id]);
+}
+
+export async function usualServings(db: pg.PoolClient, accountId: string): Promise<number | null> {
+  return (await db.query("select servings from accounts where id = $1", [accountId])).rows[0]?.servings ?? null;
+}
+
+/** Puts a dish in the basket and saves its recipe. Adding it again replaces the earlier amounts. */
+export async function addDish(db: pg.PoolClient, accountId: string, dish: Dish): Promise<number> {
+  const basket = await activeBasketId(db, accountId);
+  for (const r of await basketRecipes(db, basket)) if (dishKey(r.name) === dishKey(dish.recipe.name)) await takeOff(db, accountId, r.id);
+  await saveRecipe(db, accountId, dish.recipe);
+  const parts: Part[] = [];
+  for (const i of dish.recipe.ingredients) {
+    if (dish.have.includes(i.key)) continue;
+    const need = toBuy(i, factorOf(dish));
+    parts.push({ key: i.key, ...need });
+    const old = (await db.query("select quantity::float8 quantity, unit, checked_at from basket_items where basket_id = $1 and item_key = $2", [basket, i.key])).rows[0];
+    if (!old) {
+      await db.query(
+        `insert into basket_items (basket_id, item_key, raw_text, name, department, quantity, unit, optional, asked) values ($1,$2,$3,$4,$5,$6,$7,$8,false)`,
+        [basket, i.key, `${dish.recipe.name}: ${i.name}`, i.name, i.department, need.quantity, need.unit, i.optional]);
+    } else {
+      // What is already in the cart was for something else, so only the new amount is missing.
+      const sum = old.checked_at ? need : addNeed({ name: i.name, quantity: old.quantity, unit: old.unit }, need);
+      await db.query("update basket_items set quantity = $3, unit = $4, checked_at = null, optional = optional and $5 where basket_id = $1 and item_key = $2",
+        [basket, i.key, sum.quantity, sum.unit, i.optional]);
+    }
+  }
+  await db.query("insert into basket_recipes (basket_id, name, servings, parts) values ($1,$2,$3,$4)", [basket, dish.recipe.name, dish.servings, JSON.stringify(parts)]);
+  return parts.length;
+}
+
+interface InBasket { id: string; name: string; servings: number; parts: Part[] }
+const basketRecipes = async (db: pg.PoolClient, basketId: string): Promise<InBasket[]> =>
+  (await db.query("select id, name, servings, parts from basket_recipes where basket_id = $1 order by id", [basketId])).rows;
+
+/** Takes one recipe off the list, and only its share of each item. */
+export async function takeOff(db: pg.PoolClient, accountId: string, id: string): Promise<string | undefined> {
+  const basket = await activeBasketId(db, accountId);
+  const all = await basketRecipes(db, basket);
+  const recipe = all.find((r) => r.id === id);
+  if (!recipe) return undefined;
+  const others = new Set(all.filter((r) => r !== recipe).flatMap((r) => r.parts.map((p) => p.key)));
+  for (const p of recipe.parts) {
+    const old = (await db.query("select quantity::float8 quantity, unit, asked, checked_at from basket_items where basket_id = $1 and item_key = $2", [basket, p.key])).rows[0];
+    if (!old || old.checked_at) continue; // already in the cart
+    const where = "where basket_id = $1 and item_key = $2";
+    if (!old.asked && !others.has(p.key)) { await db.query(`delete from basket_items ${where}`, [basket, p.key]); continue; }
+    const left = combine({ name: p.name, quantity: old.quantity, unit: old.unit }, p, -1);
+    if (!left) continue;
+    if (left.quantity > 0.02) await db.query(`update basket_items set quantity = $3, unit = $4 ${where}`, [basket, p.key, left.quantity, left.unit]);
+    else await db.query(`update basket_items set quantity = 1, unit = 'unit' ${where}`, [basket, p.key]); // someone still asked for it
+  }
+  await db.query("delete from basket_recipes where id = $1", [id]);
+  return recipe.name;
+}
+
+export async function takeOffByName(db: pg.PoolClient, accountId: string, name: string): Promise<string | undefined> {
+  const keys = [name, name.replace(/^ה(?=\S{3})/, "")].map(dishKey);
+  const found = (await basketRecipes(db, await activeBasketId(db, accountId))).find((r) => keys.includes(dishKey(r.name)));
+  return found && takeOff(db, accountId, found.id);
+}
+
+/** What the shopping for these dishes costs. */
+export async function dishCost(db: pg.PoolClient, accountId: string, dishes: Dish[]): Promise<Total | undefined> {
+  const match = await matcher(db, accountId);
+  return match && basketTotal(shoppingFor(dishes).map((n) => ({ ...n, ...match(n.key, n.name) })));
+}
+
+// ---------- The conversation in WhatsApp ----------
+
+export interface Draft { code: string; dishes: Dish[] }
+
+export async function readDraft(db: pg.PoolClient, accountId: string): Promise<Draft | undefined> {
+  return (await db.query("select code, dishes from recipe_drafts where account_id = $1 and created_at > now() - interval '1 day'", [accountId])).rows[0];
+}
+export async function writeDraft(db: pg.PoolClient, accountId: string, dishes: Dish[]): Promise<Draft> {
+  const code = randomBytes(6).toString("hex");
+  await db.query(
+    `insert into recipe_drafts (account_id, code, dishes) values ($1,$2,$3)
+     on conflict (account_id) do update set code = excluded.code, dishes = excluded.dishes, created_at = now()`, [accountId, code, JSON.stringify(dishes)]);
+  return { code, dishes };
+}
+export const dropDraft = (db: pg.PoolClient, accountId: string) => db.query("delete from recipe_drafts where account_id = $1", [accountId]);
+
+/** Uses the number they wrote, then the recipe's own, then what this household usually cooks. */
+export async function planRequest(db: pg.PoolClient, accountId: string, { dishes, servings }: Pick<RecipeRequest, "dishes" | "servings">): Promise<Dish[]> {
+  if (servings) await db.query("update accounts set servings = $2 where id = $1", [accountId, servings]);
+  const usual = await usualServings(db, accountId);
+  return dishes.map((r) => {
+    const people = servings ?? (r.source === "own" ? r.servings : usual ?? r.servings);
+    return planDish(r, r.servings >= WHOLE && people < r.servings ? r.servings : people);
+  });
+}
+
+/** Changes how many people a draft is for, and keeps what they said they have. */
+export const rescale = (dishes: Dish[], servings: number): Dish[] =>
+  dishes.map((d) => ({ ...d, servings, have: [...new Set([...d.have.filter((k) => !planDish(d.recipe, d.servings).have.includes(k)), ...planDish(d.recipe, servings).have])] }));
+
+// ---------- For the page ----------
+
+export async function recipesPage(db: pg.PoolClient, accountId: string) {
+  const own = await savedRecipes(db, accountId);
+  const inBasket = (await basketRecipes(db, await activeBasketId(db, accountId))).map(({ id, name, servings }) => ({ id, name, servings }));
+  return { own, inBasket, servings: await usualServings(db, accountId) };
+}
+export type RecipesState = Awaited<ReturnType<typeof recipesPage>>;
+
+/** Runs one change at a time per account, all or nothing. */
+export async function withAccount<T>(accountId: string, work: (db: pg.PoolClient) => Promise<T>): Promise<T> {
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select 1 from accounts where id = $1 for update", [accountId]);
+    const result = await work(db);
+    await db.query("commit");
+    return result;
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  } finally {
+    db.release();
+  }
+}

@@ -2,7 +2,7 @@ import { OTHER, findDepartment, findExact, normalize } from "./catalog.ts";
 
 // The "rules" reader from the spec: no AI, and later the fallback when AI is down.
 
-export type Unit = "unit" | "kg" | "g" | "l" | "ml" | "pack" | "bottle" | "can";
+export type Unit = "unit" | "kg" | "g" | "l" | "ml" | "pack" | "bottle" | "can" | "piece"; // piece: a count from a recipe, where "unit" may mean a package
 export interface ParsedItem {
   key: string;
   raw: string;
@@ -29,8 +29,8 @@ const UNITS: [Unit, string][] = [
   ["bottle", "בקבוק בקבוקים בקבוקי"],
   ["can", "פחית פחיות קופסה קופסא קופסאות קופסת"],
 ];
-const unitOf = new Map(UNITS.flatMap(([u, words]) => words.split(" ").map((w) => [w, u] as const)));
-const NUMBERS: Record<string, number> = {
+export const unitOf = new Map(UNITS.flatMap(([u, words]) => words.split(" ").map((w) => [w, u] as const)));
+export const NUMBERS: Record<string, number> = {
   חצי: 0.5, רבע: 0.25, אחד: 1, אחת: 1, שני: 2, שתי: 2, שניים: 2, שתיים: 2, שלוש: 3, שלושה: 3,
   ארבע: 4, ארבעה: 4, חמש: 5, חמישה: 5, שש: 6, שישה: 6, שבע: 7, שבעה: 7, שמונה: 8, תשע: 9, תשעה: 9, עשר: 10, עשרה: 10,
 };

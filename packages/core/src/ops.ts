@@ -15,8 +15,10 @@ export interface BasketItem {
   key: string; name: string; department: string; quantity: number; unit: Unit; optional: boolean; checked: boolean;
   /** Missing until the server has looked for a product. */
   match?: Match; product?: Product;
+  /** Recipes that need it. */
+  recipes?: string[];
 }
-export interface Basket { id: string; items: BasketItem[] }
+export interface Basket { id: string; items: BasketItem[]; recipes?: { id: string; name: string; servings: number }[] }
 
 export const MAX_QUANTITY = 9999;
 
@@ -29,7 +31,7 @@ export function applyOp(basket: Basket, op: Op): Basket {
     case "quantity": return change(op.key, { quantity: op.quantity });
     case "choose": return change(op.key, { match: "ready", product: op.product });
     case "remove": return { ...basket, items: basket.items.filter((i) => i.key !== op.key) };
-    case "finish": return { ...basket, items: op.carry ? basket.items.filter((i) => !i.checked) : [] };
+    case "finish": return { ...basket, recipes: op.carry ? basket.recipes : [], items: op.carry ? basket.items.filter((i) => !i.checked) : [] };
     case "add": return parseItems(op.text).reduce(addItem, basket);
   }
 }

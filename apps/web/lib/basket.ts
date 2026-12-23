@@ -18,11 +18,23 @@ export async function readBasket(db: pg.PoolClient, accountId: string): Promise<
   const { rows } = await db.query<BasketItem>(
     `select item_key as key, name, department, quantity::float8 as quantity, unit, optional, checked_at is not null as checked
      from basket_items where basket_id = $1 order by id`, [id]);
+  const { rows: recipes } = await db.query<{ id: string; name: string; servings: number; keys: string[] }>(
+    `select id, name, servings, array(select p->>'key' from jsonb_array_elements(parts) p) as keys from basket_recipes where basket_id = $1 order by id`, [id]);
+  const match = await matcher(db, accountId);
+  const items = rows.map((i) => {
+    const forDishes = recipes.filter((r) => r.keys.includes(i.key)).map((r) => r.name);
+    return { ...i, ...match?.(i.key, i.name), ...(forDishes.length && { recipes: forDishes }) };
+  });
+  return { id, items, recipes: recipes.map(({ keys: _, ...r }) => r) };
+}
+
+/** Finds the product for an item, starting with what this household chose before. Undefined when there are no prices. */
+export async function matcher(db: pg.PoolClient, accountId: string): Promise<((key: string, name: string) => ReturnType<typeof matchProduct>) | undefined> {
   const chosen = new Map((await db.query("select item_key, chain_item_id from preferences where account_id = $1", [accountId]))
     .rows.map((r) => [r.item_key as string, r.chain_item_id as string]));
   // The list must work even when prices can't be read.
   const shelf = await loadShelf(HOME_BRANCH).catch((e) => { console.error("Prices unavailable:", e.message); return []; });
-  return { id, items: shelf.length ? rows.map((i) => ({ ...i, ...matchProduct(shelf, i.name, chosen.get(i.key)) })) : rows };
+  return shelf.length ? (key, name) => matchProduct(shelf, name, chosen.get(key)) : undefined;
 }
 
 /** Remembers which product this household means. Unknown products are ignored. */
@@ -46,7 +58,7 @@ export async function addItems(db: pg.PoolClient, basketId: string, items: Parse
         [basketId, i.key, i.raw, i.name, i.department, i.quantity, i.unit, i.optional]);
     } else {
       // Asking again for something already in the cart means it is needed again.
-      await db.query("update basket_items set checked_at = null where basket_id = $1 and item_key = $2", [basketId, i.key]);
+      await db.query("update basket_items set checked_at = null, asked = true where basket_id = $1 and item_key = $2", [basketId, i.key]);
       if (i.explicit) await db.query("update basket_items set quantity = $3, unit = $4 where basket_id = $1 and item_key = $2", [basketId, i.key, i.quantity, i.unit]);
       else if (!old.checked_at) already.push(i.name);
     }
@@ -59,6 +71,9 @@ export async function finishBasket(db: pg.PoolClient, accountId: string, basketI
   await db.query("update baskets set status = 'done', finished_at = now() where id = $1", [basketId]);
   if (!carry) return;
   const next = await activeBasketId(db, accountId);
+  await db.query(
+    `update basket_recipes r set basket_id = $2 where basket_id = $1 and exists (
+       select 1 from basket_items i, jsonb_array_elements(r.parts) p where i.basket_id = $1 and i.checked_at is null and i.item_key = p->>'key')`, [basketId, next]);
   await db.query("update basket_items set basket_id = $2 where basket_id = $1 and checked_at is null", [basketId, next]);
 }
 

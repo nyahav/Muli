@@ -33,6 +33,15 @@ header h1 { flex: 1; }
 .add { display: flex; gap: 8px; padding-top: 6px; }
 .add input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); }
 .add input::placeholder { color: var(--ink-soft); opacity: 1; }
+textarea { display: block; width: 100%; padding: 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
+textarea::placeholder { color: var(--ink-soft); opacity: 1; }
+.cook { display: flex; align-items: baseline; gap: 10px; min-height: 48px; margin-top: 14px; padding: 11px 14px; border-radius: 4px; background: var(--surface); color: var(--brand); text-decoration: none; }
+.link { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: none; }
+.still { cursor: default; }
+.people { flex: 1; }
+.above { display: block; margin: 0 0 10px; }
+.after { margin-top: 24px; }
+.steps { white-space: pre-line; }
 .empty { padding: 48px 0 24px; text-align: center; }
 
 /* The stripes come from a barcode. */
@@ -67,6 +76,7 @@ section > ul > li { background: var(--surface); border-radius: 4px; margin-botto
 .prices small { display: block; }
 .tag { flex-shrink: 0; min-width: 76px; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 4px; text-align: center; font: 700 2rem/1 var(--font-display), sans-serif; }
 .tag sup { margin-inline-start: 2px; font-size: 0.55em; vertical-align: 0.6em; line-height: 0; }
+.shekel { margin-inline-start: 3px; font-size: 0.7em; }
 .deal { background: var(--deal); }
 .note { margin-top: 10px; font-size: 0.9375rem; color: var(--ink-soft); }
 

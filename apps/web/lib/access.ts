@@ -7,13 +7,13 @@ const SESSION_DAYS = 30;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 /** A private link that works for 7 days. The secret sits after "#", so servers and logs never see it. */
-export async function createLink(db: Db, accountId: string): Promise<string | undefined> {
+export async function createLink(db: Db, accountId: string, page: "l" | "recipes" = "l"): Promise<string | undefined> {
   const base = process.env.PUBLIC_URL;
   if (!base) return undefined;
   const token = randomBytes(16).toString("base64url");
   await db.query("delete from web_links where account_id = $1 and expires_at < now()", [accountId]);
   await db.query("insert into web_links values ($1, $2, now() + interval '7 days')", [hash(token), accountId]);
-  return `${base.replace(/\/$/, "")}/l#${token}`;
+  return `${base.replace(/\/$/, "")}/${page}#${token}`;
 }
 
 /** Trades a link for a session. Returns an opaque id, so the page can tell accounts apart. */
