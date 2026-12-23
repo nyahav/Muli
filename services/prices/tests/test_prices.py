@@ -1,0 +1,35 @@
+from decimal import Decimal
+
+from muli_prices.__main__ import pending
+from muli_prices.parse import parse_items, parse_promotions
+from muli_prices.portal import parse_name
+
+ITEM = """<Root><Items><Item><PriceUpdateTime>2026-12-23T07:00:00</PriceUpdateTime><ItemCode>729</ItemCode>
+<LastSaleDateTime>2026-12-22T21:28:43</LastSaleDateTime><ItemType>1</ItemType><ItemName>חלב  3%</ItemName>
+<ManufactureName>לא ידוע</ManufactureName><UnitQty>ליטר</UnitQty><Quantity>1.00</Quantity><bIsWeighted>0</bIsWeighted>
+<ItemPrice>{}</ItemPrice><UnitOfMeasurePrice>7.35</UnitOfMeasurePrice></Item></Items></Root>"""
+
+
+def test_item():
+    [item] = parse_items(ITEM.format("7.35").encode())
+    assert (item.name, item.price, item.is_barcode, item.manufacturer) == ("חלב 3%", Decimal("7.35"), True, None)
+
+
+def test_item_without_a_real_price_is_dropped():
+    assert parse_items(ITEM.format("0").encode()) == parse_items(ITEM.format("").encode()) == []
+
+
+def test_promotion():
+    xml = """<Root><Promotion><PromotionID>1</PromotionID><ClubID>0 - x</ClubID><PromotionItem><ItemCode>7</ItemCode>
+    <RewardType>10</RewardType><MinQty>2.00</MinQty><DiscountedPrice>20.00</DiscountedPrice></PromotionItem></Promotion></Root>"""
+    [promo] = parse_promotions(xml.encode())
+    assert promo.items == [("7", "10", Decimal("2.00"), Decimal("20.00"))]
+
+
+def test_only_newest_full_file_and_later_updates():
+    names = [f"{kind}7290803800003-000-{store}-{stamp}.gz" for kind, store, stamp in [
+        ("PriceFull", "019", "20261222-004100"), ("Price", "019", "20261222-100000"),
+        ("PriceFull", "019", "20261223-004032"), ("Price", "019", "20261223-074000"),
+        ("Price", "015", "20261223-074000"), ("PromoFull", "019", "20261223-004032")]]
+    got = pending([parse_name(n) for n in names], "019", "Price")
+    assert [f.name for f in got] == [names[2], names[3]]

@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+env.txt
+!.env.example
+# local data and builds
+data/
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+.next/
+*.log
+
+next-env.d.ts
+*.tsbuildinfo

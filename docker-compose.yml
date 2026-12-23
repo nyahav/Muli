@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: muli
+      POSTGRES_PASSWORD: muli
+      POSTGRES_DB: muli
+    ports: ["127.0.0.1:5433:5432"]   # local only
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muli"]
+      interval: 2s
+      retries: 30
+volumes:
+  db:

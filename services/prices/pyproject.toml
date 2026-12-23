@@ -1,0 +1,16 @@
+[project]
+name = "muli-prices"
+version = "0.1.0"
+description = "Downloads official supermarket price files into Postgres"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.32", "psycopg[binary]>=3.2"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/muli_prices"]

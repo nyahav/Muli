@@ -1,0 +1,135 @@
+import { OTHER, findDepartment, findExact, normalize } from "./catalog.ts";
+
+// The "rules" reader from the spec: no AI, and later the fallback when AI is down.
+
+export type Unit = "unit" | "kg" | "g" | "l" | "ml" | "pack" | "bottle" | "can";
+export interface ParsedItem {
+  key: string;
+  raw: string;
+  name: string;
+  department: string;
+  quantity: number;
+  /** False when the person gave no number, so we don't overwrite an earlier one. */
+  explicit: boolean;
+  unit: Unit;
+  optional: boolean;
+}
+export type Parsed =
+  | { intent: "add"; items: ParsedItem[] }
+  | { intent: "remove"; items: ParsedItem[] }
+  | { intent: "price"; query: string }
+  | { intent: "show" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" };
+
+const UNITS: [Unit, string][] = [
+  ["kg", "קילו קג קילוגרם קילוגרמים"],
+  ["g", "גרם גר"],
+  ["l", "ליטר ליטרים"],
+  ["ml", "מל מיליליטר"],
+  ["pack", "חבילה חבילות חבילת מארז מארזים שקית שקיות קרטון קרטונים תבנית"],
+  ["bottle", "בקבוק בקבוקים בקבוקי"],
+  ["can", "פחית פחיות קופסה קופסא קופסאות קופסת"],
+];
+const unitOf = new Map(UNITS.flatMap(([u, words]) => words.split(" ").map((w) => [w, u] as const)));
+const NUMBERS: Record<string, number> = {
+  חצי: 0.5, רבע: 0.25, אחד: 1, אחת: 1, שני: 2, שתי: 2, שניים: 2, שתיים: 2, שלוש: 3, שלושה: 3,
+  ארבע: 4, ארבעה: 4, חמש: 5, חמישה: 5, שש: 6, שישה: 6, שבע: 7, שבעה: 7, שמונה: 8, תשע: 9, תשעה: 9, עשר: 10, עשרה: 10,
+};
+
+const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price">][] = [
+  [/^(תפריט|עזרה|help|menu)$/, "help"],
+  [/^(ה?רשימה( שלי)?|מה ברשימה|תראה לי את הרשימה|תראה רשימה)$/, "show"],
+  [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
+  [/^(היי|הי|הייי|שלום|אהלן|בוקר טוב|ערב טוב|צהריים טובים|hi|hello|hey|start|תגידו למולי|היי מולי|מולי)$/, "hello"],
+  [/^(תודה( רבה)?|תודה מולי|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
+  [/^מחק אותי$/, "delete_me"],
+  [/^כן,? למחוק$/, "confirm_delete"],
+];
+
+export function parseMessage(text: string): Parsed {
+  const t = normalize(text);
+  for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
+  const price = t.match(/^(?:מחיר(?: של)?|כמה עולה|כמה עולים|כמה עולות|כמה זה)\s+(?:ה(?=\S{3}))?(.+)$/);
+  if (price) return { intent: "price", query: price[1]! };
+  const remove = text.trim().match(/^(?:תורידו?|להוריד|הורד|תמחקו?|למחוק|מחק|בלי)\s+(?:את\s+)?([\s\S]+)$/);
+  if (remove) {
+    // "את החלב" means the item "חלב"
+    const items = parseItems(remove[1]!).map((i) => (findExact(i.name) ? i : withoutThe(i)));
+    return { intent: "remove", items };
+  }
+  return { intent: "add", items: parseItems(text) };
+}
+
+function withoutThe(item: ParsedItem): ParsedItem {
+  const bare = item.name.replace(/^ה/, "");
+  return findExact(bare) || findDepartment(bare) ? toItem(bare, item.raw) : item;
+}
+
+export function parseItems(text: string): ParsedItem[] {
+  return text
+    .split(/\n|;|,(?!\d)|(?<!\d),/)
+    .flatMap(splitTogether)
+    .map((chunk) => toItem(chunk, chunk.trim()))
+    .filter((i) => i.name.length > 1);
+}
+
+/** Splits "חלב, ביצים ועגבניות" and "חלב ביצים לחם", but not "וופלים" or "רסק עגבניות". */
+function splitTogether(chunk: string): string[] {
+  const words = chunk.trim().split(/\s+/);
+  for (let i = 1; i < words.length; i++) {
+    const rest = [words[i]!.slice(1), ...words.slice(i + 1)].join(" ");
+    if (words[i]!.startsWith("ו") && !/^ו(חצי|רבע)$/.test(words[i]!) && !findDepartment(words[i]!) && isItem(rest)) {
+      return [words.slice(0, i).join(" "), ...splitTogether(rest)];
+    }
+  }
+  if (words.length >= 3 && !findExact(chunk) && words.every((w) => findExact(w))) return words;
+  return [chunk];
+}
+
+const isItem = (text: string) => findDepartment(takeQuantity(normalize(text)).name) !== undefined;
+
+function toItem(chunk: string, raw: string): ParsedItem {
+  let t = normalize(chunk)
+    .replace(/^(?:[-•·+]+|\d+[.)](?=\s))\s*/, "")
+    .replace(/^(?:אני |אנחנו )?(?:צריך|צריכה|צריכים|חסר לי|חסר|חסרים|תוסיפי?|תוסיפו|להוסיף|לקנות|תקנו?|גם|עוד)\s+/, "");
+  const optional = /(^|\s)ו?אם יש(\s|$)/.test(t);
+  if (optional) t = t.replace(/(^|\s)ו?אם יש(\s|$)/, " ").replace(/^\s*(?:אז\s+)?/, "").trim();
+  const { name, quantity, unit } = takeQuantity(t);
+  const known = findExact(name);
+  return {
+    key: known?.name ?? name,
+    raw,
+    name: known?.name ?? name,
+    department: known?.department ?? findDepartment(name) ?? OTHER,
+    quantity: quantity ?? 1,
+    explicit: quantity !== undefined,
+    unit,
+    optional,
+  };
+}
+
+function takeQuantity(text: string): { name: string; quantity?: number; unit: Unit } {
+  const words = text.split(" ");
+  const num = (w?: string) => (w === undefined ? undefined : /^\d+([.,]\d+)?$/.test(w) ? Number(w.replace(",", ".")) : NUMBERS[w]);
+  const count = (w?: string) => num(w?.replace(/^[xX×]|[xX×]$/g, ""));
+  const build = (rest: string[], quantity: number, unit: Unit = "unit") => ({ name: rest.join(" "), quantity, unit });
+
+  // At the start: "2 קילו עגבניות", "קילו וחצי עגבניות", "3 חלב"
+  const n = count(words[0]);
+  if (n !== undefined && n > 0 && words.length > 1) {
+    const unit = unitOf.get(words[1]!);
+    if (unit && words.length > 2) return build(words.slice(2), n, unit);
+    return build(words.slice(1), n);
+  }
+  const first = unitOf.get(words[0]!);
+  if (first && words.length > 1 && !findExact(text)) {
+    if (words[1] === "וחצי" && words.length > 2) return build(words.slice(2), 1.5, first);
+    return build(words.slice(1), 1, first);
+  }
+  // At the end: "חלב 2", "עגבניות 2 קילו"
+  const lastUnit = unitOf.get(words.at(-1)!);
+  const before = num(words.at(-2));
+  if (lastUnit && before && words.length > 2) return build(words.slice(0, -2), before, lastUnit);
+  const last = count(words.at(-1));
+  if (last && words.length > 1) return build(words.slice(0, -1), last);
+  return { name: text, unit: "unit" };
+}
