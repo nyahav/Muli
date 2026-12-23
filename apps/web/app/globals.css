@@ -17,9 +17,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 .secondary { background: var(--surface); color: var(--brand); border: 2px solid var(--brand); }
 .quiet { color: var(--brand); }
 
-.logo { position: relative; display: inline-block; padding: 4px 12px 5px; margin-bottom: 9px; border-radius: 4px; background: var(--brand); color: #fff; font: 700 1.75rem/1 var(--font-display), sans-serif; }
-.logo i { position: absolute; bottom: -9px; right: 9px; width: 10px; height: 10px; border: 3px solid var(--ink); border-radius: 50%; background: var(--surface); }
-.logo i:last-child { right: auto; left: 7px; bottom: -8px; width: 11px; height: 9px; transform: rotate(-24deg); }
+.logo { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--brand); font: 700 2rem/1 var(--font-display), sans-serif; }
+.logo svg { width: 59px; height: 48px; }
+.notice .logo { flex-direction: column; font-size: 3rem; }
+.notice .logo svg { width: 148px; height: 120px; }
+header:has(button) .logo b { display: none; } /* shopping: the count needs the room */
+@media (max-width: 359px) { header .logo b { display: none; } }
 
 .notice { min-height: 100dvh; max-width: 26rem; margin: auto; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
 .notice h1 { font-size: 2.5rem; }
