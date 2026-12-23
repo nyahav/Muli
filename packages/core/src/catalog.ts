@@ -47,6 +47,9 @@ function stem(phrase: string): string {
     .join(" ");
 }
 
+/** Every item in the catalog, by its main name. */
+export const ITEM_NAMES = Object.values(CATALOG).flatMap((line) => line.split(", ").map((g) => g.split("|")[0]!));
+
 interface Entry { name: string; department: string }
 const byName = new Map<string, Entry>();
 const byStem = new Map<string, Entry>();

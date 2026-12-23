@@ -1,21 +1,22 @@
-import { type ParsedItem, countItems, formatList, parseMessage } from "@muli/core";
+import { type ParsedItem, type Product, basketTotal, countItems, formatList, options, parseMessage, priceNow } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
-import { activeBasketId, addItems, finishBasket, readBasket } from "./basket.ts";
-import { formatPrice, pricesAsOf, searchPrices } from "./prices.ts";
+import { activeBasketId, addItems, choose, finishBasket, readBasket } from "./basket.ts";
+import { HOME_BRANCH, formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
 
-export const HOME_BRANCH = "7290803800003-019"; // יוחננוף אור יהודה גדול
-const HELLO = "היי, אני מולי. עגלה עם ראש על הגלגלים 🛒";
+const HELLO = "היי, אני מלי. עגלה עם ראש על הגלגלים 🛒";
 const HELP = `*מה אפשר לכתוב לי:*
 • מה חסר: "חלב 2, ביצים ועגבניות"
 • "תוריד חלב"
 • "כמה עולה קוטג"
+• "כמה יוצא", למחיר של כל הסל
 • "הרשימה"
 • "סל חדש"
 • "מחק אותי"`;
 
 export interface Incoming { type: string; body: string | null }
-export interface Reply { text: string; link?: string }
+/** WhatsApp allows either a link button or up to three answer buttons, not both. */
+export interface Reply { text: string; link?: string; buttons?: { id: string; title: string }[] }
 
 /** Handles everything one person sent together and returns a single reply. */
 export async function respond(db: pg.PoolClient, accountId: string, isNew: boolean, messages: Incoming[]): Promise<Reply> {
@@ -23,8 +24,15 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   let link: string | undefined;
   let listChanged = false;
   let showList = false;
+  let showTotal = false;
 
   for (const m of messages) {
+    if (m.type === "button") {
+      showTotal = true;
+      const name = await answerChoice(db, accountId, m.body ?? "");
+      if (name) parts.push(`${name}: רשמתי, ואזכור לפעם הבאה.`);
+      continue;
+    }
     if (m.type !== "text" || !m.body) {
       parts.push("אני קורא רק טקסט בינתיים. אפשר לכתוב?");
       continue;
@@ -46,6 +54,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       }
       case "price": parts.push(await priceReply(db, p.query)); break;
       case "show": showList = true; break;
+      case "total": showTotal = true; break;
       case "new":
         await finishBasket(db, accountId, await activeBasketId(db, accountId), false);
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
@@ -69,11 +78,18 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     if (!items.length) parts.push("הרשימה ריקה. מה חסר בבית?");
     link = await createLink(db, accountId);
   }
+  let buttons: Reply["buttons"];
+  if (showTotal) {
+    const total = await totalReply(db, accountId);
+    parts.push(total.text);
+    buttons = total.buttons;
+    link ??= await createLink(db, accountId);
+  }
   if (isNew) {
     parts.unshift(HELLO);
     parts.push(listChanged ? 'כתבו "תפריט" כדי לראות מה עוד אני יודע.' : "כתבו לי 3 דברים שחסרים בבית.");
   }
-  return { text: [...new Set(parts)].join("\n\n") || 'לא הבנתי. כתבו לי מה חסר, או "תפריט".', link };
+  return { text: [...new Set(parts)].join("\n\n") || 'לא הבנתי. כתבו לי מה חסר, או "תפריט".', link, buttons };
 }
 
 async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedItem[]) {
@@ -86,8 +102,41 @@ async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedIt
   return { removed, missing };
 }
 
+/** "כמה יוצא": the sum, what it leaves out, and one question if a product still has to be chosen. */
+async function totalReply(db: pg.PoolClient, accountId: string): Promise<{ text: string; buttons?: Reply["buttons"] }> {
+  const { id, items } = await readBasket(db, accountId);
+  if (!items.length) return { text: "הרשימה ריקה, אז בינתיים 0 ₪. מה חסר בבית?" };
+  const t = basketTotal(items);
+  const lines = t.priced
+    ? [`*הסל שלך ביוחננוף אור יהודה: ${t.about ? "בערך " : ""}${shekels(t.total)}*`, t.priced === t.counted ? countItems(t.counted) + "." : `${t.priced} מתוך ${countItems(t.counted)}.`]
+    : ["עוד אין לי מחיר לסל."];
+  if (t.missing.length) lines.push(`לא מצאתי מחיר: ${t.missing.join(", ")}.`);
+  if (t.about) lines.push("משקל של ירקות, פירות ובשר הוא הערכה.");
+  lines.push(`מחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`);
+
+  const open = items.find((i) => i.match === "ask" && !i.optional);
+  if (!open) return { text: lines.join("\n") };
+  const names = new Set<string>();
+  const choices = options(await loadShelf(HOME_BRANCH), open.name, 12).filter((p) => !names.has(p.name) && names.add(p.name)).slice(0, 3);
+  const row = (await db.query("select id from basket_items where basket_id = $1 and item_key = $2", [id, open.key])).rows[0];
+  const more = t.ask.length > 1 ? ` (ועוד ${t.ask.length - 1} אחרי זה)` : "";
+  lines.push(`\n*${open.name}: איזה מהם?*${more}`, ...choices.map((p: Product) => `• ${p.name}, ${shekels(priceNow(p))}${p.weighted ? ' לק"ג' : ""}`),
+    'יש עוד אפשרויות בדף. כתבו "הרשימה" לקישור.');
+  return { text: lines.join("\n"), buttons: choices.map((p) => ({ id: `pick:${row.id}:${p.id}`, title: p.name.slice(0, 20) })) };
+}
+
+/** Saves a tapped answer. The item must be on one of this household's own lists. */
+async function answerChoice(db: pg.PoolClient, accountId: string, button: string): Promise<string | undefined> {
+  const [, item, product] = button.match(/^pick:(\d{1,18}):(\d{1,18})$/) ?? [];
+  if (!item || !product) return undefined;
+  const { rows } = await db.query("select i.item_key, i.name from basket_items i join baskets b on b.id = i.basket_id where i.id = $1 and b.account_id = $2", [item, accountId]);
+  if (!rows[0]) return undefined;
+  await choose(db, accountId, rows[0].item_key, product);
+  return rows[0].name;
+}
+
 async function priceReply(db: pg.PoolClient, query: string): Promise<string> {
-  const hits = await searchPrices(db, HOME_BRANCH, query);
+  const hits = options(await loadShelf(HOME_BRANCH), query, 5);
   if (!hits.length) return `לא מצאתי "${query}" ביוחננוף אור יהודה.`;
   return `*${query}, יוחננוף אור יהודה:*\n${hits.map(formatPrice).join("\n")}\nמחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`;
 }

@@ -5,7 +5,7 @@ import "./globals.css";
 const text = Assistant({ subsets: ["hebrew", "latin"], variable: "--font-text" });
 const display = Karantina({ subsets: ["hebrew", "latin"], weight: "700", variable: "--font-display" });
 
-export const metadata: Metadata = { title: "מולי", description: "העגלה שחושבת בשבילך" };
+export const metadata: Metadata = { title: "מלי", description: "העגלה שחושבת בשבילך" };
 export const viewport: Viewport = { themeColor: "#0a5cff", viewportFit: "cover" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

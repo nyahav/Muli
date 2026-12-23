@@ -1,3 +1,4 @@
+import type { Match, Product } from "./products.ts";
 import { type ParsedItem, type Unit, parseItems } from "./parse.ts";
 
 // What the page can do to a list. The page applies these at once, and the server applies them again later.
@@ -7,10 +8,13 @@ export type Op = { basketId: string } & (
   | { type: "check"; key: string; checked: boolean }
   | { type: "quantity"; key: string; quantity: number }
   | { type: "remove"; key: string }
+  | { type: "choose"; key: string; product: Product }
   | { type: "finish"; carry: boolean }
 );
 export interface BasketItem {
   key: string; name: string; department: string; quantity: number; unit: Unit; optional: boolean; checked: boolean;
+  /** Missing until the server has looked for a product. */
+  match?: Match; product?: Product;
 }
 export interface Basket { id: string; items: BasketItem[] }
 
@@ -23,6 +27,7 @@ export function applyOp(basket: Basket, op: Op): Basket {
   switch (op.type) {
     case "check": return change(op.key, { checked: op.checked });
     case "quantity": return change(op.key, { quantity: op.quantity });
+    case "choose": return change(op.key, { match: "ready", product: op.product });
     case "remove": return { ...basket, items: basket.items.filter((i) => i.key !== op.key) };
     case "finish": return { ...basket, items: op.carry ? basket.items.filter((i) => !i.checked) : [] };
     case "add": return parseItems(op.text).reduce(addItem, basket);
@@ -50,6 +55,7 @@ export function readOps(input: unknown): Op[] | undefined {
       case "check": return text(o.key, 500) && typeof o.checked === "boolean";
       case "quantity": return text(o.key, 500) && typeof o.quantity === "number" && o.quantity > 0 && o.quantity <= MAX_QUANTITY;
       case "remove": return text(o.key, 500);
+      case "choose": return text(o.key, 500) && text(o.product?.id, 18) && /^\d+$/.test(o.product.id); // the server looks up the rest
       case "finish": return typeof o.carry === "boolean";
       default: return false;
     }

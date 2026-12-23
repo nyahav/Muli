@@ -57,8 +57,13 @@ section > ul > li { background: var(--surface); border-radius: 4px; margin-botto
 .stepper button { width: 48px; padding: 0; font-size: 1.5rem; line-height: 1; }
 .stepper output { min-width: 44px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .remove { color: var(--danger); }
-.details h3 { margin: 16px 0 8px; font-size: 1.0625rem; }
-.prices li { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
+.line { display: block; font-weight: 400; }
+.amount { text-align: end; }
+.choose { color: var(--brand); font-weight: 700; }
+.prices { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
+.prices legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
+.prices label { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 0; cursor: pointer; }
+.prices input { flex-shrink: 0; width: 24px; height: 24px; margin: 0; accent-color: var(--brand); }
 .prices small { display: block; }
 .tag { flex-shrink: 0; min-width: 76px; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 4px; text-align: center; font: 700 2rem/1 var(--font-display), sans-serif; }
 .tag sup { margin-inline-start: 2px; font-size: 0.55em; vertical-align: 0.6em; line-height: 0; }

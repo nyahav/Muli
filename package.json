@@ -12,6 +12,7 @@
     "start": "node --env-file=.env.local node_modules/next/dist/bin/next start apps/web -H 127.0.0.1",
     "test": "node --test packages/core/test/*.test.ts apps/web/lib/*.test.ts && uv run --project services/prices pytest -q services/prices",
     "e2e": "node --env-file=.env.local scripts/e2e.ts",
+    "check:products": "node --env-file=.env.local scripts/check-products.ts",
     "typecheck": "tsc --noEmit -p apps/web"
   }
 }

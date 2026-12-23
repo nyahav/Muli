@@ -16,19 +16,22 @@ export function readInbound(payload: any, phoneNumberId: string | undefined): In
     for (const { value } of entry?.changes ?? []) {
       if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
       for (const m of value?.messages ?? [])
-        if (m?.id && m?.from) out.push({ id: m.id, from: m.from, type: m.type ?? "unknown", text: m.text?.body });
+        if (m?.id && m?.from) {
+          const tapped = m.interactive?.button_reply?.id;
+          out.push({ id: m.id, from: m.from, type: tapped ? "button" : (m.type ?? "unknown"), text: tapped ?? m.text?.body });
+        }
     }
   return out;
 }
 
-/** Sends the text with a button to the list page, or with a plain link when a button can't be used. */
-export async function sendReply(to: string, { text, link }: { text: string; link?: string }): Promise<void> {
-  if (link && text.length <= 1024) { // WhatsApp's limit for text above a button
+/** Sends the text with answer buttons or a button to the list page, or with a plain link when a button can't be used. */
+export async function sendReply(to: string, { text, link, buttons }: { text: string; link?: string; buttons?: { id: string; title: string }[] }): Promise<void> {
+  if ((link || buttons?.length) && text.length <= 1024) { // WhatsApp's limit for text above a button
+    const interactive = buttons?.length
+      ? { type: "button", body: { text }, action: { buttons: buttons.map((reply) => ({ type: "reply", reply })) } }
+      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: "לפתוח את הרשימה", url: link } } };
     try {
-      return await send(to, {
-        type: "interactive",
-        interactive: { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: "לפתוח את הרשימה", url: link } } },
-      });
+      return await send(to, { type: "interactive", interactive });
     } catch (e) {
       console.error("Button message refused, sending a plain link:", e instanceof Error ? e.message : e);
     }

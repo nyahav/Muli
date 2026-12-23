@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pool } from "./db.ts";
-import { HOME_BRANCH, type Incoming, type Reply, respond } from "./muli.ts";
+import { type Incoming, type Reply, respond } from "./muli.ts";
+import { HOME_BRANCH } from "./prices.ts";
 import type { Inbound } from "./whatsapp.ts";
 
 const WAIT_MS = Number(process.env.MULI_WAIT_MS ?? 3000);

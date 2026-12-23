@@ -18,7 +18,7 @@ export type Parsed =
   | { intent: "add"; items: ParsedItem[] }
   | { intent: "remove"; items: ParsedItem[] }
   | { intent: "price"; query: string }
-  | { intent: "show" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" };
+  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" };
 
 const UNITS: [Unit, string][] = [
   ["kg", "קילו קג קילוגרם קילוגרמים"],
@@ -38,9 +38,10 @@ const NUMBERS: Record<string, number> = {
 const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price">][] = [
   [/^(תפריט|עזרה|help|menu)$/, "help"],
   [/^(ה?רשימה( שלי)?|מה ברשימה|תראה לי את הרשימה|תראה רשימה)$/, "show"],
+  [/^כמה (זה )?(יוצא|יצא|ייצא|יעלה|עולה|עולים|הסל|הרשימה)( לי| לנו)?( (הסל|הרשימה|הכל|הכול|הקניות|הקנייה|יוצא|יוצאת|עולה))?( שלי)?$/, "total"],
   [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
-  [/^(היי|הי|הייי|שלום|אהלן|בוקר טוב|ערב טוב|צהריים טובים|hi|hello|hey|start|תגידו למולי|היי מולי|מולי)$/, "hello"],
-  [/^(תודה( רבה)?|תודה מולי|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
+  [/^(היי|הי|הייי|שלום|אהלן|בוקר טוב|ערב טוב|צהריים טובים|hi|hello|hey|start|(תגידו ל|היי )?(מלי|מולי))$/, "hello"],
+  [/^(תודה( רבה)?|תודה (מלי|מולי)|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
   [/^מחק אותי$/, "delete_me"],
   [/^כן,? למחוק$/, "confirm_delete"],
 ];

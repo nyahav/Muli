@@ -1,9 +1,8 @@
 "use client";
 
-import { type BasketItem, DEPARTMENTS, MAX_QUANTITY, countItems, formatAmount } from "@muli/core";
+import { type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, type Total, basketTotal, cost, countItems, formatAmount, formatSize, priceNow } from "@muli/core";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Change, LOADING, createListStore } from "../../lib/list-store.ts";
-import type { PriceHit } from "../../lib/prices.ts";
 import { Logo } from "../logo.tsx";
 
 const store = createListStore();
@@ -35,7 +34,7 @@ export function List() {
       <main className="notice">
         <Logo />
         <h1>הקישור כבר לא בתוקף</h1>
-        <p>כתבו למולי בוואטסאפ ״הרשימה״, ותקבלו קישור חדש.</p>
+        <p>כתבו למלי בוואטסאפ ״הרשימה״, ותקבלו קישור חדש.</p>
       </main>
     );
   }
@@ -52,6 +51,7 @@ export function List() {
 
   const left = basket.items.filter((i) => !i.checked);
   const bought = basket.items.filter((i) => i.checked);
+  const total = basketTotal(basket.items);
   const row = (i: BasketItem) => shopping || i.checked
     ? <Tick key={i.key} item={i} />
     : <Item key={i.key} item={i} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
@@ -61,6 +61,7 @@ export function List() {
       <header>
         <Logo />
         <h1 aria-live="polite">{shopping ? `${bought.length} מתוך ${basket.items.length} בעגלה` : countItems(left.length)}</h1>
+        {!shopping && total.priced > 0 && <PriceTag price={total.total} deal about={total.about} />}
         {shopping && <button className="quiet" onClick={() => shop(false)}>לעריכה</button>}
       </header>
 
@@ -71,6 +72,7 @@ export function List() {
 
       <main>
         <AddForm onAdd={() => setClosed(false)} />
+        {!shopping && <Summary total={total} />}
         {!basket.items.length && (
           <section className="empty">
             <h2>{closed ? "הסל סגור." : "הרשימה ריקה"}</h2>
@@ -129,9 +131,39 @@ function AddForm({ onAdd }: { onAdd: () => void }) {
   );
 }
 
-const Name = ({ item }: { item: BasketItem }) => (
-  <span className="name">{item.name}{item.optional && <small> (אם יש)</small>}</span>
-);
+/** What the price tag leaves out. */
+function Summary({ total: t }: { total: Total }) {
+  const notes = [
+    t.ask.length > 0 && (t.ask.length === 1 ? `צריך לבחור מוצר: ${t.ask[0]}.` : `צריך לבחור מוצר ל-${t.ask.length} פריטים.`),
+    t.missing.length > 0 && `בלי מחיר: ${t.missing.join(", ")}.`,
+    t.about && "המשקל של ירקות, פירות ובשר הוא הערכה.",
+  ].filter(Boolean);
+  return notes.length ? <p className="note">{notes.join(" ")}</p> : null;
+}
+
+const shekels = (n: number) => `${n.toFixed(2)} ₪`;
+
+function Name({ item }: { item: BasketItem }) {
+  const { product, match } = item;
+  return (
+    <span className="name">
+      {item.name}{item.optional && <small> (אם יש)</small>}
+      {product && <small className="line"><bdi>{product.name}</bdi></small>}
+      {match === "ask" && <small className="line choose">איזה מוצר?</small>}
+      {match === "none" && <small className="line">בלי מחיר</small>}
+    </span>
+  );
+}
+
+function Amount({ item }: { item: BasketItem }) {
+  const price = item.product && cost(item, item.product);
+  return (
+    <span className="amount">
+      {formatAmount(item)}
+      {price && <small className="line">{price.about && "כ-"}<bdi>{shekels(price.total)}</bdi></small>}
+    </span>
+  );
+}
 
 function Tick({ item }: { item: BasketItem }) {
   return (
@@ -139,7 +171,7 @@ function Tick({ item }: { item: BasketItem }) {
       <label className="row">
         <input type="checkbox" checked={item.checked} onChange={(e) => store.change({ type: "check", key: item.key, checked: e.target.checked })} />
         <Name item={item} />
-        <span className="amount">{formatAmount(item)}</span>
+        <Amount item={item} />
       </label>
     </li>
   );
@@ -155,7 +187,7 @@ function Item({ item, open, toggle }: { item: BasketItem; open: boolean; toggle:
     <li>
       <button className="row" aria-expanded={open} onClick={toggle}>
         <Name item={item} />
-        <span className="amount">{formatAmount(item)}</span>
+        <Amount item={item} />
       </button>
       {open && (
         <div className="details">
@@ -167,15 +199,16 @@ function Item({ item, open, toggle }: { item: BasketItem; open: boolean; toggle:
             </div>
             <button className="remove" onClick={change({ type: "remove", key: item.key })}>להוריד מהרשימה</button>
           </div>
-          <Prices query={item.name} />
+          <Products item={item} />
         </div>
       )}
     </li>
   );
 }
 
-function Prices({ query }: { query: string }) {
-  const [found, setFound] = useState<{ hits: PriceHit[]; asOf: string | null } | "error">();
+function Products({ item }: { item: BasketItem }) {
+  const [found, setFound] = useState<{ products: Product[]; asOf: string | null } | "error">();
+  const query = item.name;
   useEffect(() => {
     const stop = new AbortController();
     fetch(`/api/prices?q=${encodeURIComponent(query)}`, { signal: stop.signal })
@@ -186,34 +219,34 @@ function Prices({ query }: { query: string }) {
 
   if (!found) return <p className="note" role="status">בודק מחירים…</p>;
   if (found === "error") return <p className="note">אין מחירים כרגע. צריך קליטה כדי לבדוק.</p>;
-  if (!found.hits.length) return <p className="note">לא מצאתי מחיר ביוחננוף אור יהודה.</p>;
+  const chosen = item.product;
+  // The chosen product always shows, even when it isn't among the usual results.
+  const products = chosen && !found.products.some((p) => p.id === chosen.id) ? [chosen, ...found.products] : found.products;
+  if (!products.length) return <p className="note">לא מצאתי מחיר ביוחננוף אור יהודה.</p>;
   return (
     <>
-      <h3>ביוחננוף אור יהודה</h3>
-      <ul className="prices">{found.hits.map((h) => <PriceRow key={`${h.name} ${h.price}`} hit={h} />)}</ul>
+      <fieldset className="prices">
+        <legend>{chosen ? "המוצר שלך ביוחננוף אור יהודה" : "איזה מוצר לקחת ביוחננוף אור יהודה?"}</legend>
+        {products.map((p) => (
+          <label key={p.id}>
+            <input type="radio" name={`product-${item.key}`} checked={chosen?.id === p.id}
+              onChange={() => store.change({ type: "choose", key: item.key, product: p })} />
+            <PriceTag price={priceNow(p)} deal={p.promo?.qty === 1} />
+            <span>
+              <bdi>{p.name}</bdi>
+              <small>{[formatSize(p), p.promo?.qty === 1 && `במבצע, במקום ${shekels(p.price)}`, p.promo && p.promo.qty > 1 && `מבצע: ${p.promo.qty} ב-${shekels(p.promo.total)}`].filter(Boolean).join(" · ")}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <p className="note">מחירים מ-<bdi>{found.asOf}</bdi>. המחיר הקובע הוא בקופה.</p>
     </>
   );
 }
 
-function PriceRow({ hit }: { hit: PriceHit }) {
-  const sale = hit.promo_type === "3";
-  const per = hit.is_weighted ? " לק״ג" : "";
-  return (
-    <li>
-      <PriceTag price={sale ? hit.promo_price! : hit.price} deal={sale} />
-      <span>
-        <bdi>{hit.name}</bdi>{per}
-        {sale && <small>במבצע, במקום <bdi>{Number(hit.price).toFixed(2)} ₪</bdi></small>}
-        {hit.promo_type === "10" && <small>מבצע: {Number(hit.promo_qty)} ב-<bdi>{Number(hit.promo_price)} ₪</bdi></small>}
-      </span>
-    </li>
-  );
-}
-
-function PriceTag({ price, deal }: { price: string; deal: boolean }) {
-  const [shekels, agorot] = Number(price).toFixed(2).split(".");
-  return <bdi dir="ltr" className={deal ? "tag deal" : "tag"} role="img" aria-label={`${shekels}.${agorot} ₪`}>{shekels}<sup>{agorot}</sup></bdi>;
+function PriceTag({ price, deal, about = false }: { price: number; deal?: boolean; about?: boolean }) {
+  const [whole, agorot] = price.toFixed(2).split(".");
+  return <bdi dir="ltr" className={deal ? "tag deal" : "tag"} role="img" aria-label={`${about ? "בערך " : ""}${whole}.${agorot} ₪`}>{whole}<sup>{agorot}</sup></bdi>;
 }
 
 /** Saves the page itself on the phone, so it also opens in a store without reception. */

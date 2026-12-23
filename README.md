@@ -1,6 +1,6 @@
-# מולי
+# מלי
 
-WhatsApp grocery assistant. The product spec is in `מולי - אפיון מוצר וטכני v2.md`.
+WhatsApp grocery assistant. The product spec is in `מלי - אפיון מוצר וטכני v2.md`.
 
 ## Run it
 
@@ -15,6 +15,7 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 | `npm run dev` | Starts the bot on port 3000 |
 | `npm test` | Unit tests |
 | `npm run e2e` | Full bot test with a stand-in for WhatsApp |
+| `npm run check:products` | Lists the product Muli picks for every everyday item |
 
 ## Layout
 

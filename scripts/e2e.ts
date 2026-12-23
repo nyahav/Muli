@@ -7,12 +7,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = 3999, SECRET = "e2e-secret", PHONE = "15550001111", hook = `http://localhost:${PORT}/api/wa/webhook`;
 const replies: string[] = [];
-let link = "";
+let link = "", buttons: string[] = [];
 const fake = createServer((req, res) => {
   let b = "";
   req.on("data", (d) => (b += d)).on("end", () => { 
     const m = JSON.parse(b);
-    if (m.type === "interactive") link = m.interactive.action.parameters.url;
+    if (m.interactive?.type === "cta_url") link = m.interactive.action.parameters.url;
+    buttons = m.interactive?.action.buttons?.map((x: { reply: { id: string } }) => x.reply.id) ?? [];
     replies.push(m.type === "interactive" ? m.interactive.body.text : m.text.body);
     res.end("{}");
   });
@@ -23,7 +24,8 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev"
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown) => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : info); failed += ok ? 0 : 1; };
 const post = (text: string | null, id: string = randomUUID(), secret = SECRET) => {
-  const message = text === null ? { id, from: PHONE, type: "audio" } : { id, from: PHONE, type: "text", text: { body: text } };
+  const message = text?.startsWith("pick:") ? { id, from: PHONE, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
+    : text === null ? { id, from: PHONE, type: "audio" } : { id, from: PHONE, type: "text", text: { body: text } };
   const body = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "1" }, messages: [message] } }] }] });
   return fetch(hook, { method: "POST", body, headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") } });
 };
@@ -43,7 +45,7 @@ try {
   check("forged message refused", (await post("חלב", "forged", "wrong")).status === 401);
   await say("מחק אותי", "כן, למחוק");
   let r = await say("חלב 2, ביצים ועגבניות");
-  check("first message welcomes and lists", r.length === 1 && r[0]!.includes("אני מולי") && r[0]!.includes("3 פריטים") && r[0]!.includes("חלב × 2"), r);
+  check("first message welcomes and lists", r.length === 1 && r[0]!.includes("אני מלי") && r[0]!.includes("3 פריטים") && r[0]!.includes("חלב × 2"), r);
   r = await say("לחם", "2 קילו מלפפונים", "חלב");
   check("burst gets one reply", r.length === 1 && r[0]!.includes("5 פריטים") && r[0]!.includes("כבר ברשימה: חלב"), r);
   const id = randomUUID(), n = replies.length;
@@ -74,7 +76,7 @@ try {
   const next = await (await send("/api/basket", { ops: [{ basketId: basket.id, type: "finish", carry: true }] }, cookie)).json();
   check("finish carries what is left", next.id !== basket.id && next.items.length === 5, next);
   const milk = await fetch(`${site}/api/prices?q=${encodeURIComponent("חלב")}`, { headers: { cookie } });
-  check("prices for the page", (await milk.json()).hits.length > 0);
+  check("prices for the page", (await milk.json()).products.length > 0);
   r = await say("כמה עולה קוטג'?");
   check("real price", /קוטג.*₪/.test(r[0] ?? ""), r);
   r = await say("כמה עולה חלב");
@@ -88,6 +90,18 @@ try {
   check("unknown product", r[0]!.includes("לא מצאתי"), r);
   r = await say(null);
   check("voice note", r[0]!.includes("רק טקסט"), r);
+  r = await say("כמה יוצא?");
+  check("basket total", /הסל שלך ביוחננוף אור יהודה: (בערך )?[\d.]+ ₪/.test(r[0]!) && !buttons.length, r);
+  await say("חיתולים");
+  r = await say("כמה יוצא");
+  check("asks which product, with buttons", r[0]!.includes("חיתולים: איזה מהם?") && buttons.length === 3, r);
+  r = await say(buttons[0]!.replace(/pick:\d+/, "pick:1"));
+  check("can't answer for someone else's list", !r[0]!.includes("רשמתי") && buttons.length === 3, r);
+  r = await say(buttons[0]!);
+  check("answer is saved and priced", r[0]!.includes("חיתולים: רשמתי") && !r[0]!.includes("איזה מהם") && !buttons.length, r);
+  await say("סל חדש", "חיתולים");
+  r = await say("כמה יוצא");
+  check("never asks the same thing twice", !r[0]!.includes("איזה מהם") && /: [\d.]+ ₪/.test(r[0]!), r);
   await say("מחק אותי");
   r = await say("כן, למחוק");
   check("deleted", r[0] === "מחקתי הכול.", r);

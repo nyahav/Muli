@@ -65,6 +65,9 @@ test("page changes can be repeated safely, and never touch another basket", () =
   assert.equal(readOps([{ basketId: "1; drop", type: "remove", key: "x" }]), undefined);
   assert.ok(readOps(ops));
 });
+test("greets by the new name and the old one", () => {
+  for (const t of ["מלי", "היי מלי", "תגידו למלי", "היי מולי"]) assert.equal(parseMessage(t).intent, "hello", t);
+});
 test("remove", () => {
   for (const t of ["תוריד את החלב", "בלי חלב", "מחק חלב"]) {
     const p = parseMessage(t);

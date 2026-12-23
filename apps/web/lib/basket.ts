@@ -1,6 +1,7 @@
-import { type Basket, type BasketItem, type Op, type ParsedItem, parseItems } from "@muli/core";
+import { type Basket, type BasketItem, type Op, type ParsedItem, matchProduct, parseItems } from "@muli/core";
 import type pg from "pg";
 import { pool } from "./db.ts";
+import { HOME_BRANCH, loadShelf } from "./prices.ts";
 
 const MAX_ITEMS = 300;
 
@@ -17,7 +18,19 @@ export async function readBasket(db: pg.PoolClient, accountId: string): Promise<
   const { rows } = await db.query<BasketItem>(
     `select item_key as key, name, department, quantity::float8 as quantity, unit, optional, checked_at is not null as checked
      from basket_items where basket_id = $1 order by id`, [id]);
-  return { id, items: rows };
+  const chosen = new Map((await db.query("select item_key, chain_item_id from preferences where account_id = $1", [accountId]))
+    .rows.map((r) => [r.item_key as string, r.chain_item_id as string]));
+  // The list must work even when prices can't be read.
+  const shelf = await loadShelf(HOME_BRANCH).catch((e) => { console.error("Prices unavailable:", e.message); return []; });
+  return { id, items: shelf.length ? rows.map((i) => ({ ...i, ...matchProduct(shelf, i.name, chosen.get(i.key)) })) : rows };
+}
+
+/** Remembers which product this household means. Unknown products are ignored. */
+export async function choose(db: pg.PoolClient, accountId: string, itemKey: string, productId: string): Promise<void> {
+  await db.query(
+    `insert into preferences (account_id, item_key, chain_item_id) select $1, $2, id from chain_items where id = $3
+     on conflict (account_id, item_key) do update set chain_item_id = excluded.chain_item_id, updated_at = now()`,
+    [accountId, itemKey, productId]);
 }
 
 /** Returns names that were already waiting on the list and did not change. */
@@ -57,6 +70,7 @@ async function apply(db: pg.PoolClient, accountId: string, op: Op): Promise<void
       break;
     case "quantity": await db.query("update basket_items set quantity = $3 where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.quantity]); break;
     case "remove": await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [op.basketId, op.key]); break;
+    case "choose": await choose(db, accountId, op.key, op.product.id); break;
     case "finish": await finishBasket(db, accountId, op.basketId, op.carry); break;
   }
 }
