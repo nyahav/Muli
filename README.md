@@ -10,7 +10,7 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 | --- | --- |
 | `npm install` | Installs packages |
 | `npm run db` | Starts Postgres on port 5433 |
-| `npm run db:schema` | Creates the tables. Safe to repeat |
+| `npm run db:migrate` | Creates and updates the tables. Safe to repeat |
 | `npm run prices` | Downloads new price files. Safe to repeat |
 | `npm run dev` | Starts the bot on port 3000 |
 | `npm test` | Unit tests |
@@ -21,7 +21,7 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 - `apps/web`: Next.js, WhatsApp webhook and replies
 - `packages/core`: reads Hebrew lists, sorts them by department. No AI
 - `services/prices`: Python, official Yochananof files into Postgres
-- `db/schema.sql`: all tables
+- `db/migrations`: numbered database changes
 
 Prices come from the portal linked on [gov.il](https://www.gov.il/he/pages/cpfta_prices_regulations).
 It keeps about three days of files, so gaps longer than that lose price history.

@@ -1,0 +1,80 @@
+import { type Basket, type BasketItem, type Op, type ParsedItem, parseItems } from "@muli/core";
+import type pg from "pg";
+import { pool } from "./db.ts";
+
+const MAX_ITEMS = 300;
+
+export async function activeBasketId(db: pg.PoolClient, accountId: string): Promise<string> {
+  const find = () => db.query("select id from baskets where account_id = $1 and status <> 'done'", [accountId]);
+  const found = (await find()).rows[0];
+  if (found) return found.id;
+  await db.query("insert into baskets (account_id) values ($1) on conflict (account_id) where status <> 'done' do nothing", [accountId]);
+  return (await find()).rows[0].id;
+}
+
+export async function readBasket(db: pg.PoolClient, accountId: string): Promise<Basket> {
+  const id = await activeBasketId(db, accountId);
+  const { rows } = await db.query<BasketItem>(
+    `select item_key as key, name, department, quantity::float8 as quantity, unit, optional, checked_at is not null as checked
+     from basket_items where basket_id = $1 order by id`, [id]);
+  return { id, items: rows };
+}
+
+/** Returns names that were already waiting on the list and did not change. */
+export async function addItems(db: pg.PoolClient, basketId: string, items: ParsedItem[]): Promise<string[]> {
+  const already: string[] = [];
+  const count = Number((await db.query("select count(*) from basket_items where basket_id = $1", [basketId])).rows[0].count);
+  for (const i of items.slice(0, Math.max(0, MAX_ITEMS - count))) {
+    const old = (await db.query("select checked_at from basket_items where basket_id = $1 and item_key = $2", [basketId, i.key])).rows[0];
+    if (!old) {
+      await db.query(
+        `insert into basket_items (basket_id, item_key, raw_text, name, department, quantity, unit, optional)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (basket_id, item_key) do nothing`,
+        [basketId, i.key, i.raw, i.name, i.department, i.quantity, i.unit, i.optional]);
+    } else {
+      // Asking again for something already in the cart means it is needed again.
+      await db.query("update basket_items set checked_at = null where basket_id = $1 and item_key = $2", [basketId, i.key]);
+      if (i.explicit) await db.query("update basket_items set quantity = $3, unit = $4 where basket_id = $1 and item_key = $2", [basketId, i.key, i.quantity, i.unit]);
+      else if (!old.checked_at) already.push(i.name);
+    }
+  }
+  return already;
+}
+
+/** Closes the basket. With carry, whatever was not bought moves to the next one. */
+export async function finishBasket(db: pg.PoolClient, accountId: string, basketId: string, carry: boolean): Promise<void> {
+  await db.query("update baskets set status = 'done', finished_at = now() where id = $1", [basketId]);
+  if (!carry) return;
+  const next = await activeBasketId(db, accountId);
+  await db.query("update basket_items set basket_id = $2 where basket_id = $1 and checked_at is null", [basketId, next]);
+}
+
+async function apply(db: pg.PoolClient, accountId: string, op: Op): Promise<void> {
+  switch (op.type) {
+    case "add": await addItems(db, op.basketId, parseItems(op.text)); break;
+    case "check":
+      await db.query("update basket_items set checked_at = case when $3 then coalesce(checked_at, now()) end where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.checked]);
+      break;
+    case "quantity": await db.query("update basket_items set quantity = $3 where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.quantity]); break;
+    case "remove": await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [op.basketId, op.key]); break;
+    case "finish": await finishBasket(db, accountId, op.basketId, op.carry); break;
+  }
+}
+
+/** Applies the page's changes in order. Changes to a basket that is closed, or not theirs, are ignored. */
+export async function updateBasket(accountId: string, ops: Op[]): Promise<Basket> {
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select 1 from accounts where id = $1 for update", [accountId]); // one change at a time per account
+    for (const op of ops) if (op.basketId === (await activeBasketId(db, accountId))) await apply(db, accountId, op);
+    const basket = await readBasket(db, accountId);
+    await db.query("commit");
+    return basket;
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  } finally {
+    db.release();
+  }
+}

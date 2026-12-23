@@ -7,13 +7,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = 3999, SECRET = "e2e-secret", PHONE = "15550001111", hook = `http://localhost:${PORT}/api/wa/webhook`;
 const replies: string[] = [];
+let link = "";
 const fake = createServer((req, res) => {
   let b = "";
-  req.on("data", (d) => (b += d)).on("end", () => { replies.push(JSON.parse(b).text.body); res.end("{}"); });
+  req.on("data", (d) => (b += d)).on("end", () => { 
+    const m = JSON.parse(b);
+    if (m.type === "interactive") link = m.interactive.action.parameters.url;
+    replies.push(m.type === "interactive" ? m.interactive.body.text : m.text.body);
+    res.end("{}");
+  });
 }).listen(3998);
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "apps/web", "-p", String(PORT)], {
   env: { ...process.env, WA_APP_SECRET: SECRET, WA_ACCESS_TOKEN: "fake", WA_PHONE_NUMBER_ID: "1", WA_VERIFY_TOKEN: "v",
-    WA_API_BASE: "http://localhost:3998", MULI_WAIT_MS: "800" }, stdio: ["ignore", "pipe", "inherit"] });
+    WA_API_BASE: "http://localhost:3998", PUBLIC_URL: `http://localhost:${PORT}`, MULI_WAIT_MS: "800" }, stdio: ["ignore", "pipe", "inherit"] });
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown) => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : info); failed += ok ? 0 : 1; };
 const post = (text: string | null, id: string = randomUUID(), secret = SECRET) => {
@@ -45,6 +51,30 @@ try {
   check("repeated webhook answered once", replies.length === n + 1, replies.slice(n));
   r = await say("תוריד את החלב");
   check("remove", r[0]!.includes("הורדתי: חלב") && r[0]!.includes("5 פריטים"), r);
+  const site = `http://localhost:${PORT}`;
+  const send = (path: string, body: object, cookie = "") =>
+    fetch(site + path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", cookie } });
+  check("health", (await fetch(`${site}/api/health`)).status === 200);
+  check("list needs a link", (await fetch(`${site}/api/basket`)).status === 401);
+  check("made-up link refused", (await send("/api/session", { token: "a".repeat(22) })).status === 401);
+  check("reply has a link button", /\/l#[\w-]{22}$/.test(link), link);
+  const opened = await send("/api/session", { token: link.split("#")[1] });
+  const setCookie = opened.headers.get("set-cookie") ?? "", cookie = setCookie.split(";")[0]!;
+  check("link opens a protected session", opened.ok && /HttpOnly/i.test(setCookie) && /Secure/i.test(setCookie), setCookie);
+  const basket = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
+  check("page shows the WhatsApp list", basket.items.length === 5, basket);
+  const ops = [{ basketId: basket.id, type: "check", key: "לחם", checked: true }, { basketId: basket.id, type: "add", text: "אורז 2" },
+    { basketId: "0", type: "remove", key: "ביצים" }];
+  await send("/api/basket", { ops }, cookie);
+  const after = await (await send("/api/basket", { ops }, cookie)).json();
+  check("page changes saved once", after.items.length === 6 && after.items.filter((i: { checked: boolean }) => i.checked).length === 1, after);
+  check("bad change refused", (await send("/api/basket", { ops: [{ type: "remove" }] }, cookie)).status === 400);
+  r = await say("הרשימה");
+  check("WhatsApp shows page changes", r[0]!.includes("אורז × 2") && r[0]!.includes("כבר בעגלה: 1") && !r[0]!.includes("• לחם"), r);
+  const next = await (await send("/api/basket", { ops: [{ basketId: basket.id, type: "finish", carry: true }] }, cookie)).json();
+  check("finish carries what is left", next.id !== basket.id && next.items.length === 5, next);
+  const milk = await fetch(`${site}/api/prices?q=${encodeURIComponent("חלב")}`, { headers: { cookie } });
+  check("prices for the page", (await milk.json()).hits.length > 0);
   r = await say("כמה עולה קוטג'?");
   check("real price", /קוטג.*₪/.test(r[0] ?? ""), r);
   r = await say("כמה עולה חלב");
@@ -61,6 +91,7 @@ try {
   await say("מחק אותי");
   r = await say("כן, למחוק");
   check("deleted", r[0] === "מחקתי הכול.", r);
+  check("deleting also ends the page session", (await fetch(`${site}/api/basket`, { headers: { cookie } })).status === 401);
 } finally { server.kill(); fake.close(); }
 console.log(failed ? `${failed} failed` : "All passed");
 process.exit(failed ? 1 : 0);

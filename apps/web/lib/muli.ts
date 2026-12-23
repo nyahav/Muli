@@ -1,5 +1,7 @@
-import { type ListItem, type ParsedItem, countItems, formatList, parseMessage } from "@muli/core";
+import { type ParsedItem, countItems, formatList, parseMessage } from "@muli/core";
 import type pg from "pg";
+import { createLink } from "./access.ts";
+import { activeBasketId, addItems, finishBasket, readBasket } from "./basket.ts";
 import { formatPrice, pricesAsOf, searchPrices } from "./prices.ts";
 
 export const HOME_BRANCH = "7290803800003-019"; // יוחננוף אור יהודה גדול
@@ -13,10 +15,12 @@ const HELP = `*מה אפשר לכתוב לי:*
 • "מחק אותי"`;
 
 export interface Incoming { type: string; body: string | null }
+export interface Reply { text: string; link?: string }
 
 /** Handles everything one person sent together and returns a single reply. */
-export async function respond(db: pg.PoolClient, accountId: string, isNew: boolean, messages: Incoming[]): Promise<string> {
+export async function respond(db: pg.PoolClient, accountId: string, isNew: boolean, messages: Incoming[]): Promise<Reply> {
   const parts: string[] = [];
+  let link: string | undefined;
   let listChanged = false;
   let showList = false;
 
@@ -28,7 +32,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     const p = parseMessage(m.body.slice(0, 4000));
     switch (p.intent) {
       case "add": {
-        const already = await addItems(db, accountId, p.items.slice(0, 100));
+        const already = await addItems(db, await activeBasketId(db, accountId), p.items);
         if (already.length) parts.push(`כבר ברשימה: ${already.join(", ")}.`);
         if (p.items.length) listChanged = true;
         break;
@@ -43,7 +47,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       case "price": parts.push(await priceReply(db, p.query)); break;
       case "show": showList = true; break;
       case "new":
-        await db.query("update baskets set status = 'done', finished_at = now() where account_id = $1 and status <> 'done'", [accountId]);
+        await finishBasket(db, accountId, await activeBasketId(db, accountId), false);
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
         break;
       case "help": parts.push(HELP); break;
@@ -52,58 +56,34 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       case "delete_me": parts.push('כל המידע שלך יימחק, ואי אפשר לשחזר אותו. לאישור כתבו "כן, למחוק".'); break;
       case "confirm_delete":
         await db.query("delete from accounts where id = $1", [accountId]);
-        return "מחקתי הכול.";
+        return { text: "מחקתי הכול." };
     }
   }
 
   if (listChanged || showList) {
-    const items = await listItems(db, accountId);
-    parts.push(items.length ? `${listChanged ? "סידרתי. " : ""}${countItems(items.length)} ברשימה:\n\n${formatList(items)}` : "הרשימה ריקה. מה חסר בבית?");
+    const { items } = await readBasket(db, accountId);
+    const left = items.filter((i) => !i.checked);
+    const bought = items.length - left.length;
+    if (left.length) parts.push(`${listChanged ? "סידרתי. " : ""}${countItems(left.length)} ברשימה:\n\n${formatList(left)}`);
+    if (bought) parts.push(left.length ? `כבר בעגלה: ${bought}.` : "הכול כבר בעגלה.");
+    if (!items.length) parts.push("הרשימה ריקה. מה חסר בבית?");
+    link = await createLink(db, accountId);
   }
   if (isNew) {
     parts.unshift(HELLO);
     parts.push(listChanged ? 'כתבו "תפריט" כדי לראות מה עוד אני יודע.' : "כתבו לי 3 דברים שחסרים בבית.");
   }
-  return [...new Set(parts)].join("\n\n") || "לא הבנתי. כתבו לי מה חסר, או \"תפריט\".";
-}
-
-async function basketId(db: pg.PoolClient, accountId: string): Promise<string> {
-  const found = await db.query("select id from baskets where account_id = $1 and status <> 'done'", [accountId]);
-  if (found.rows[0]) return found.rows[0].id;
-  return (await db.query("insert into baskets (account_id) values ($1) returning id", [accountId])).rows[0].id;
-}
-
-/** Returns names that were already there and did not change. */
-async function addItems(db: pg.PoolClient, accountId: string, items: ParsedItem[]): Promise<string[]> {
-  if (!items.length) return [];
-  const basket = await basketId(db, accountId);
-  const already: string[] = [];
-  for (const i of items) {
-    const added = await db.query(
-      `insert into basket_items (basket_id, item_key, raw_text, name, department, quantity, unit, optional)
-       values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (basket_id, item_key) do nothing`,
-      [basket, i.key, i.raw, i.name, i.department, i.quantity, i.unit, i.optional]);
-    if (added.rowCount) continue;
-    if (i.explicit) await db.query("update basket_items set quantity = $3, unit = $4 where basket_id = $1 and item_key = $2", [basket, i.key, i.quantity, i.unit]);
-    else already.push(i.name);
-  }
-  return already;
+  return { text: [...new Set(parts)].join("\n\n") || 'לא הבנתי. כתבו לי מה חסר, או "תפריט".', link };
 }
 
 async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedItem[]) {
-  const basket = await basketId(db, accountId);
+  const basket = await activeBasketId(db, accountId);
   const removed: string[] = [], missing: string[] = [];
   for (const i of items) {
     const r = await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [basket, i.key]);
     (r.rowCount ? removed : missing).push(i.name);
   }
   return { removed, missing };
-}
-
-async function listItems(db: pg.PoolClient, accountId: string): Promise<ListItem[]> {
-  return (await db.query<ListItem>(
-    `select i.name, i.department, i.quantity, i.unit, i.optional from basket_items i
-     join baskets b on b.id = i.basket_id where b.account_id = $1 and b.status <> 'done' order by i.id`, [accountId])).rows;
 }
 
 async function priceReply(db: pg.PoolClient, query: string): Promise<string> {

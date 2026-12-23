@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pool } from "./db.ts";
-import { HOME_BRANCH, type Incoming, respond } from "./muli.ts";
+import { HOME_BRANCH, type Incoming, type Reply, respond } from "./muli.ts";
 import type { Inbound } from "./whatsapp.ts";
 
 const WAIT_MS = Number(process.env.MULI_WAIT_MS ?? 3000);
@@ -39,7 +39,7 @@ export async function store(m: Inbound): Promise<{ messageId: string; userId: st
 }
 
 /** Waits for the person to finish typing, then answers everything at once. */
-export async function answer(saved: { messageId: string; userId: string }): Promise<string | undefined> {
+export async function answer(saved: { messageId: string; userId: string }): Promise<Reply | undefined> {
   await sleep(WAIT_MS);
   const db = await pool.connect();
   try {
@@ -53,6 +53,7 @@ export async function answer(saved: { messageId: string; userId: string }): Prom
       return undefined;
     }
     const user = (await db.query("select account_id from users where id = $1", [saved.userId])).rows[0];
+    await db.query("select 1 from accounts where id = $1 for update", [user.account_id]); // the list page may be saving too
     const seen = await db.query("select 1 from inbound_messages where user_id = $1 and processed_at is not null limit 1", [saved.userId]);
     await db.query("update inbound_messages set processed_at = now() where id = any($1)", [rows.map((r) => r.id)]);
     const reply = await respond(db, user.account_id, !seen.rowCount, rows);

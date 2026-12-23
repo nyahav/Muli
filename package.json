@@ -5,7 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "db": "docker compose --env-file .env.local up -d --wait",
-    "db:schema": "docker compose --env-file .env.local exec -T db psql -U muli -v ON_ERROR_STOP=1 -q -f - < db/schema.sql",
+    "db:migrate": "node --env-file=.env.local scripts/migrate.ts",
     "prices": "uv run --project services/prices python -m muli_prices",
     "dev": "node --env-file=.env.local node_modules/next/dist/bin/next dev apps/web",
     "build": "node node_modules/next/dist/bin/next build apps/web",

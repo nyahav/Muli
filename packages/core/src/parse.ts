@@ -50,6 +50,8 @@ export function parseMessage(text: string): Parsed {
   for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
   const price = t.match(/^(?:מחיר(?: של)?|כמה עולה|כמה עולים|כמה עולות|כמה זה)\s+(?:ה(?=\S{3}))?(.+)$/);
   if (price) return { intent: "price", query: price[1]! };
+  const available = t.match(/^(?:איזה|אילו|איזו)\s+(.+?)\s+יש(?:\s+(?:לכם|להם|בסופר))?$/) ?? t.match(/^יש (?:לכם|להם|בסופר)\s+(.+)$/);
+  if (available) return { intent: "price", query: available[1]! };
   const remove = text.trim().match(/^(?:תורידו?|להוריד|הורד|תמחקו?|למחוק|מחק|בלי)\s+(?:את\s+)?([\s\S]+)$/);
   if (remove) {
     // "את החלב" means the item "חלב"

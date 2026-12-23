@@ -21,12 +21,28 @@ export function readInbound(payload: any, phoneNumberId: string | undefined): In
   return out;
 }
 
-export async function sendText(to: string, body: string): Promise<void> {
+/** Sends the text with a button to the list page, or with a plain link when a button can't be used. */
+export async function sendReply(to: string, { text, link }: { text: string; link?: string }): Promise<void> {
+  if (link && text.length <= 1024) { // WhatsApp's limit for text above a button
+    try {
+      return await send(to, {
+        type: "interactive",
+        interactive: { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: "לפתוח את הרשימה", url: link } } },
+      });
+    } catch (e) {
+      console.error("Button message refused, sending a plain link:", e instanceof Error ? e.message : e);
+    }
+  }
+  const tail = link ? `\n\nהרשימה בדף: ${link}` : "";
+  await send(to, { type: "text", text: { body: text.slice(0, 4096 - tail.length) + tail } });
+}
+
+async function send(to: string, message: object): Promise<void> {
   const url = `${process.env.WA_API_BASE ?? "https://graph.facebook.com"}/${process.env.WA_API_VERSION ?? "v23.0"}/${process.env.WA_PHONE_NUMBER_ID}/messages`;
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.WA_ACCESS_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: body.slice(0, 4096) } }),
+    body: JSON.stringify({ messaging_product: "whatsapp", to, ...message }),
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {

@@ -1,6 +1,6 @@
 import { type NextRequest, after } from "next/server";
 import { answer, store } from "../../../../lib/inbox.ts";
-import { isSigned, readInbound, sendText } from "../../../../lib/whatsapp.ts";
+import { isSigned, readInbound, sendReply } from "../../../../lib/whatsapp.ts";
 
 export const runtime = "nodejs";
 
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     after(async () => {
       try {
         const reply = await answer(saved);
-        if (reply) await sendText(message.from, reply);
+        if (reply) await sendReply(message.from, reply);
       } catch (e) {
         console.error(`Message ${saved.messageId} failed:`, e instanceof Error ? e.message : e);
       }

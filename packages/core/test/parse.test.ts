@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatList, parseMessage } from "../src/index.ts";
+import { type Basket, type Op, applyOp, formatList, parseMessage, readOps } from "../src/index.ts";
 
 const add = (text: string) => {
   const p = parseMessage(text);
@@ -46,6 +46,24 @@ test("commands", () => {
   assert.deepEqual(parseMessage("מחיר של קוטג'"), { intent: "price", query: "קוטג" });
   for (const [t, i] of [["תפריט", "help"], ["הרשימה שלי", "show"], ["היי!", "hello"], ["תודה", "thanks"], ["סל חדש", "new"], ["מחק אותי", "delete_me"]])
     assert.equal(parseMessage(t!).intent, i, t);
+});
+test("asking what the store has is not adding to the list", () => {
+  assert.deepEqual(parseMessage("איזה דגים יש"), { intent: "price", query: "דגים" });
+  assert.deepEqual(parseMessage("יש בסופר אמנון?"), { intent: "price", query: "אמנון" });
+});
+test("page changes can be repeated safely, and never touch another basket", () => {
+  let b: Basket = { id: "1", items: [] };
+  const ops: Op[] = [
+    { basketId: "1", type: "add", text: "חלב 2, לחם" }, { basketId: "1", type: "check", key: "חלב", checked: true },
+    { basketId: "1", type: "quantity", key: "לחם", quantity: 3 }, { basketId: "2", type: "remove", key: "לחם" },
+  ];
+  for (const op of ops) b = applyOp(applyOp(b, op), op);
+  assert.deepEqual(b.items.map((i) => [i.key, i.quantity, i.checked]), [["חלב", 2, true], ["לחם", 3, false]]);
+  assert.deepEqual(applyOp(b, { basketId: "1", type: "add", text: "חלב" }).items[0]!.checked, false);
+  assert.deepEqual(applyOp(b, { basketId: "1", type: "finish", carry: true }).items.map((i) => i.key), ["לחם"]);
+  assert.equal(readOps([{ basketId: "1", type: "quantity", key: "x", quantity: -1 }]), undefined);
+  assert.equal(readOps([{ basketId: "1; drop", type: "remove", key: "x" }]), undefined);
+  assert.ok(readOps(ops));
 });
 test("remove", () => {
   for (const t of ["תוריד את החלב", "בלי חלב", "מחק חלב"]) {

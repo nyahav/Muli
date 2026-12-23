@@ -8,10 +8,16 @@ const UNIT_NAMES: Record<Exclude<Unit, "unit">, [string, string]> = {
   pack: ["חבילה", "חבילות"], bottle: ["בקבוק", "בקבוקים"], can: ["פחית", "פחיות"],
 };
 
+/** "× 2", "3 חבילות", or nothing for a single item. */
+export function formatAmount({ quantity, unit }: Pick<ListItem, "quantity" | "unit">): string {
+  const q = Number(quantity);
+  if (unit === "unit") return q === 1 ? "" : `× ${q}`;
+  return q === 1 ? UNIT_NAMES[unit][0] : `${q} ${UNIT_NAMES[unit][1]}`;
+}
+
 export function formatItem(i: ListItem): string {
-  const q = Number(i.quantity);
-  const amount = i.unit === "unit" ? (q === 1 ? "" : ` × ${q}`) : `, ${q === 1 ? "" : `${q} `}${UNIT_NAMES[i.unit][q === 1 ? 0 : 1]}`;
-  return `• ${i.name}${amount}${i.optional ? " (אם יש)" : ""}`;
+  const amount = formatAmount(i);
+  return `• ${i.name}${amount && (i.unit === "unit" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}`;
 }
 
 export function formatList(items: ListItem[]): string {
