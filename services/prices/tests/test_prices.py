@@ -33,3 +33,27 @@ def test_only_newest_full_file_and_later_updates():
         ("Price", "015", "20261223-074000"), ("PromoFull", "019", "20261223-004032")]]
     got = pending([parse_name(n) for n in names], "019", "Price")
     assert [f.name for f in got] == [names[2], names[3]]
+
+
+def group(code, reward, qty, price, minimum=""):
+    return f"""<Group><MinPurchaseAmount>{minimum}</MinPurchaseAmount><PromotionItems><PromotionItem><ItemCode>{code}</ItemCode>
+    <RewardType>{reward}</RewardType><MinQty>{qty}</MinQty><DiscountedPrice>{price}</DiscountedPrice></PromotionItem></PromotionItems></Group>"""
+
+
+def promo(groups, more=""):
+    xml = f"<Root><Promotion><PromotionID>1</PromotionID>{more}<Groups>{groups}</Groups></Promotion></Root>"
+    return parse_promotions(xml.encode())[0]
+
+
+def test_one_plus_one_is_two_for_the_price_of_one():
+    assert promo(group("7", 0, "1.00", "7.60") + group("7", 1, "1.00", "0.00")).items == [("7", "1", Decimal("2.00"), Decimal("7.60"))]
+    assert promo(group("7", 0, "3.00", "6.90") + group("7", 1, "1.00", "0.00")).items == [("7", "1", Decimal("4.00"), Decimal("20.70"))]
+
+
+def test_unclear_gifts_are_left_out():
+    assert promo(group("7", 0, "2.00", "8.00") + group("7", 10, "2.00", "8.00")).items == []
+
+
+def test_conditions_are_kept():
+    p = promo(group("7", 3, "1.00", "4.90", "99.00") + group("0000000000000", 0, "1", ""), "<RedemptionLimit>2</RedemptionLimit>")
+    assert (p.min_purchase, p.redemption_limit, len(p.items)) == (Decimal("99.00"), 2, 1)

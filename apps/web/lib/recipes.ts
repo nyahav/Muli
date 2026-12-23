@@ -3,7 +3,7 @@ import {
   type Dish, type Need, type Recipe, type RecipeRequest, type Total, addNeed, basketTotal, combine, dishKey, factorOf, findDepartment, OTHER, planDish, shoppingFor, toBuy,
 } from "@muli/core";
 import type pg from "pg";
-import { activeBasketId, matcher } from "./basket.ts";
+import { activeBasketId, matcher, places } from "./basket.ts";
 import { pool } from "./db.ts";
 
 const MAX_RECIPES = 200;
@@ -106,7 +106,11 @@ export async function takeOffByName(db: pg.PoolClient, accountId: string, name: 
 /** What the shopping for these dishes costs. */
 export async function dishCost(db: pg.PoolClient, accountId: string, dishes: Dish[]): Promise<Total | undefined> {
   const match = await matcher(db, accountId);
-  return match && basketTotal(shoppingFor(dishes).map((n) => ({ ...n, ...match(n.key, n.name) })));
+  const { placeOf } = await places(db, accountId);
+  return match && basketTotal(shoppingFor(dishes).map((n) => {
+    const supplier = placeOf(n.key, n.department);
+    return { ...n, ...(supplier ? { supplier } : match(n.key, n.name)) };
+  }));
 }
 
 // ---------- The conversation in WhatsApp ----------

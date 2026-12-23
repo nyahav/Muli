@@ -5,3 +5,6 @@ export * from "./ops.ts";
 export * from "./products.ts";
 export * from "./recipes.ts";
 export * from "./week.ts";
+export * from "./suppliers.ts";
+export * from "./aisles.ts";
+export * from "./deals.ts";

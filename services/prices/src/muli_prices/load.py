@@ -91,8 +91,10 @@ def save_promotions(db: psycopg.Connection, file: PriceFile, promos: list[Promot
         else:
             cur.execute("delete from promotions where branch_id = %s and promotion_id = any(%s)",
                         (branch, [p.id for p in promos]))
-        cur.executemany("insert into promotions values (%s,%s,%s,%s,%s,%s,%s)",
-                        [(branch, p.id, p.description, p.starts_at, p.ends_at, p.audience, p.is_coupon) for p in promos])
+        cur.executemany("""insert into promotions (branch_id, promotion_id, description, starts_at, ends_at, audience, is_coupon,
+                             min_purchase, redemption_limit, only_at) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        [(branch, p.id, p.description, p.starts_at, p.ends_at, p.audience, p.is_coupon,
+                          p.min_purchase, p.redemption_limit, p.only_at) for p in promos])
         cur.executemany("insert into promotion_items values (%s,%s,%s,%s,%s,%s)",
                         [(branch, p.id, *row) for p in promos for row in p.items])
         _mark(cur, file, len(promos))

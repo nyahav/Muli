@@ -29,7 +29,7 @@ export async function sendReply(to: string, { text, link, buttons }: { text: str
   if ((link || buttons?.length) && text.length <= 1024) { // WhatsApp's limit for text above a button
     const interactive = buttons?.length
       ? { type: "button", body: { text }, action: { buttons: buttons.map((reply) => ({ type: "reply", reply })) } }
-      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לפתוח את המתכונים" : link!.includes("/week#") ? "לפתוח את התוכנית" : "לפתוח את הרשימה", url: link } } };
+      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לפתוח את המתכונים" : link!.includes("/deals#") ? "לכל המבצעים" : link!.includes("/week#") ? "לפתוח את התוכנית" : "לפתוח את הרשימה", url: link } } };
     try {
       return await send(to, { type: "interactive", interactive });
     } catch (e) {

@@ -71,6 +71,10 @@ test("greets by the new name and the old one", () => {
 test("final letters in commands", () => {
   for (const t of ["תוסיף חלב", "תוסיפי חלב", "תוסיפו חלב", "תקני חלב"]) { const p = parseMessage(t); assert.equal(p.intent === "add" && p.items[0]!.name, "חלב", t); }
 });
+test("deals", () => {
+  for (const t of ["מבצעים", "מבצעי היום", "מה במבצע?", "איזה מבצעים יש היום"]) assert.deepEqual(parseMessage(t), { intent: "deals" }, t);
+  for (const t of ["מבצעים על קפה", "מבצע על קפה"]) assert.deepEqual(parseMessage(t), { intent: "deals", query: "קפה" }, t);
+});
 test("remove", () => {
   for (const t of ["תוריד את החלב", "בלי חלב", "מחק חלב"]) {
     const p = parseMessage(t);

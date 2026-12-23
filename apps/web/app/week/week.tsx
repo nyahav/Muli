@@ -1,6 +1,6 @@
 "use client";
 
-import { DAY_NAMES, type Dish, IDEAS, MAX_SERVINGS, countItems, dishKey, formatAmount, shoppingFor, shortDate } from "@muli/core";
+import { DAY_NAMES, type Dish, IDEAS, MAX_SERVINGS, countItems, dishKey, formatAmount, shoppingFor, shortDate, leftOut } from "@muli/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -56,7 +56,7 @@ export function Week() {
   const waiting = planned.filter((d) => !d.listed);
   const dishes = waiting.map((d) => d.dish!);
   const toBuy = shoppingFor(dishes);
-  const without = total ? [...total.ask, ...total.missing] : [];
+  const without = total ? leftOut(total) : [];
   return (
     <div className="page" aria-busy={busy}>
       <header>

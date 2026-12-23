@@ -1,7 +1,7 @@
 import { DEPARTMENTS } from "./catalog.ts";
 import type { Unit } from "./parse.ts";
 
-export interface ListItem { name: string; department: string; quantity: number; unit: Unit; optional: boolean }
+export interface ListItem { name: string; department: string; quantity: number; unit: Unit; optional: boolean; supplier?: string }
 
 const UNIT_NAMES: Record<Exclude<Unit, "unit" | "piece">, [string, string]> = {
   kg: ['ק"ג', 'ק"ג'], g: ["גרם", "גרם"], l: ["ליטר", "ליטר"], ml: ['מ"ל', 'מ"ל'],
@@ -31,7 +31,11 @@ export function formatItem(i: ListItem): string {
 }
 
 export function formatList(items: ListItem[]): string {
-  return DEPARTMENTS.map((d) => [d, items.filter((i) => i.department === d)] as const)
+  const suppliers = [...new Set(items.flatMap((i) => i.supplier ?? []))];
+  return [
+    ...DEPARTMENTS.map((d) => [d, items.filter((i) => !i.supplier && i.department === d)] as const),
+    ...suppliers.map((s) => [s, items.filter((i) => i.supplier === s)] as const),
+  ]
     .filter(([, list]) => list.length)
     .map(([d, list]) => `*${d}*\n${list.map(formatItem).join("\n")}`)
     .join("\n\n");

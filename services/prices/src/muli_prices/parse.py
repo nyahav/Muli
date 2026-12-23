@@ -38,6 +38,9 @@ class Promotion:
     audience: str
     is_coupon: bool
     items: list[tuple] = field(default_factory=list)  # code, reward_type, min_qty, discounted_price
+    min_purchase: Decimal | None = None  # only above this basket total
+    redemption_limit: int | None = None
+    only_at: str | None = None           # certain days or hours
 
 
 def _text(el: ET.Element, tag: str) -> str | None:
@@ -81,20 +84,37 @@ def parse_items(xml: bytes) -> list[Item]:
     return list(items.values())
 
 
+def _group(el: ET.Element) -> dict[str, tuple]:
+    return {code: (code, _text(i, "RewardType"), _number(i, "MinQty"), _number(i, "DiscountedPrice"))
+            for i in el.iter("PromotionItem") if (code := _text(i, "ItemCode")) and code.strip("0")}
+
+
+def _rows(promotion: ET.Element) -> list[tuple]:
+    groups = [g for g in (_group(el) for el in promotion.iter("Group")) if g] or [_group(promotion)]
+    if len(groups) == 1:
+        return list(groups[0].values())
+    # "Buy these, get those." Only the plain case is clear: more of the same item for free.
+    rows = []
+    for code, (_, _, paid, price) in groups[0].items():
+        gift = groups[1].get(code)
+        if len(groups) == 2 and paid and price and gift and gift[1] == "1" and gift[2] and gift[3] == 0:
+            rows.append((code, "1", paid + gift[2], paid * price))
+    return rows
+
+
 def parse_promotions(xml: bytes) -> list[Promotion]:
     promos = {}
     for el in ET.fromstring(xml).iter("Promotion"):
         pid = _text(el, "PromotionID")
         if not pid:
             continue
-        rows = {}
-        for i in el.iter("PromotionItem"):
-            if code := _text(i, "ItemCode"):
-                rows[code] = (code, _text(i, "RewardType"), _number(i, "MinQty"), _number(i, "DiscountedPrice"))
+        minimum = max((n for g in el.iter("Group") if (n := _number(g, "MinPurchaseAmount"))), default=None)
+        times = [t for tag in ("PromotionDays", "PromotionStartHour", "PromotionEndHour") if (t := _text(el, tag))]
         promos[pid] = Promotion(
             id=pid, description=_text(el, "PromotionDescription") or "",
             starts_at=_time(el, "PromotionStartDateTime"), ends_at=_time(el, "PromotionEndDateTime"),
             audience=_text(el, "ClubID") or "", is_coupon=_text(el, "AdditionalIsCoupon") == "1",
-            items=list(rows.values()),
+            items=_rows(el), min_purchase=minimum, only_at=" ".join(times) or None,
+            redemption_limit=int(_number(el, "RedemptionLimit") or 0) or None,
         )
     return list(promos.values())

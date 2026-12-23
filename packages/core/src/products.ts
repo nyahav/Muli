@@ -13,7 +13,8 @@ export interface Product {
   /** Package contents. Kilos and litres are stored as g and ml. */
   size?: { amount: number; of: "g" | "ml" | "m" };
   /** "qty" of them for "total". A plain sale price has qty 1. */
-  promo?: { qty: number; total: number };
+  /** By weight, "qty" is the kilos it starts from. "limit" is how many times it counts in one purchase. */
+  promo?: { qty: number; total: number; limit?: number };
 }
 /** A product with what we need to search it. "sold" is a timestamp in milliseconds. */
 export interface Listed extends Product { search: string; sold: number }
@@ -77,6 +78,9 @@ export function matchProduct(shelf: Listed[], words: string, chosenId?: string):
   return sure ? { match: "ready", product: plain(fits[0]!) } : { match: "ask" };
 }
 
+/** A deal such as "2 kg for 130" sets the price per kilo once there is enough. */
+const perKilo = (p: Product, kilos: number) => (p.promo && p.promo.qty !== 1 && kilos >= p.promo.qty ? p.promo.total / p.promo.qty : priceNow(p));
+
 /** What this much of the product costs. "about" means we had to assume a weight. */
 export function cost(need: Need, p: Product): { total: number; about: boolean; packs?: number } {
   const { unit } = need;
@@ -87,29 +91,36 @@ export function cost(need: Need, p: Product): { total: number; about: boolean; p
   const rule = RULES[findExact(need.name)?.name ?? ""];
 
   if (p.weighted) {
-    if (grams !== undefined) return { total: round((grams / 1000) * priceNow(p)), about: false };
+    if (grams !== undefined) return { total: round((grams / 1000) * perKilo(p, grams / 1000)), about: false };
     // "עגבניות" with no number means about a kilo, but "אבטיח" means one watermelon.
     const each = rule?.kg;
     const some = ["ירקות ופירות", "בשר, עוף ודגים"].includes(findDepartment(need.name) ?? "") ? 1 : 0.2; // cheese, nuts, spices
     const kilos = unit === "piece" ? q * (each ?? 0.2) : unit === "unit" && each && (q > 1 || each >= 0.5) ? q * each : q * some;
-    return { total: round(kilos * priceNow(p)), about: true };
+    return { total: round(kilos * perKilo(p, kilos)), about: true };
   }
   const wanted = p.size?.of === "g" ? grams : p.size?.of === "ml" ? millilitres : undefined;
   let packs = Math.max(1, Math.ceil(q));
   if (wanted !== undefined) packs = Math.max(1, Math.ceil(wanted / p.size!.amount - 0.02)); // 2% slack: 975 g counts as a kilo
   else if (grams !== undefined || millilitres !== undefined) packs = 1;
   else if (rule?.pieces && (unit === "piece" || (unit === "unit" && q >= 6))) packs = Math.ceil(q / rule.pieces);
-  const deals = p.promo ? Math.floor(packs / p.promo.qty) : 0;
+  const deals = p.promo ? Math.min(Math.floor(packs / p.promo.qty), p.promo.limit ?? Infinity) : 0;
   const total = p.promo ? deals * p.promo.total + (packs - deals * p.promo.qty) * p.price : packs * p.price;
   return { total: round(total), packs, about: wanted === undefined && (grams !== undefined || millilitres !== undefined) };
 }
 
-export interface Priced extends Need { optional: boolean; match?: Match; product?: Product }
-export interface Total { total: number; about: boolean; priced: number; counted: number; ask: string[]; missing: string[] }
+export interface Priced extends Need { optional: boolean; match?: Match; product?: Product; supplier?: string }
+export interface Total {
+  total: number; about: boolean; priced: number; counted: number; ask: string[]; missing: string[];
+  /** Suppliers whose items are not in the sum, because these are supermarket prices. */
+  elsewhere: string[];
+}
+
+/** What the sum doesn't cover, in words: "מוצרלה, מה שקונים בירקן". */
+export const leftOut = (t: Total): string[] => [...t.ask, ...t.missing, ...t.elsewhere.map((s) => `מה שקונים ב${s}`)];
 
 /** Adds up the basket. "אם יש" items don't count. */
 export function basketTotal(items: Priced[]): Total {
-  const counted = items.filter((i) => !i.optional);
+  const counted = items.filter((i) => !i.optional && !i.supplier);
   const costs = counted.filter((i) => i.product).map((i) => cost(i, i.product!));
   return {
     total: Math.round(costs.reduce((sum, c) => sum + c.total * 100, 0)) / 100,
@@ -118,6 +129,7 @@ export function basketTotal(items: Priced[]): Total {
     counted: counted.length,
     ask: counted.filter((i) => i.match === "ask").map((i) => i.name),
     missing: counted.filter((i) => i.match === "none").map((i) => i.name),
+    elsewhere: [...new Set(items.flatMap((i) => i.supplier ?? []))],
   };
 }
 

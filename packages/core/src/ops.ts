@@ -1,4 +1,5 @@
 import type { Match, Product } from "./products.ts";
+import { type Supplier, isSupplier, withSupplier } from "./suppliers.ts";
 import { type ParsedItem, type Unit, parseItems } from "./parse.ts";
 
 // What the page can do to a list. The page applies these at once, and the server applies them again later.
@@ -10,6 +11,9 @@ export type Op = { basketId: string } & (
   | { type: "remove"; key: string }
   | { type: "choose"; key: string; product: Product }
   | { type: "finish"; carry: boolean }
+  /** Where one item is bought. Null is the supermarket. */
+  | { type: "place"; key: string; supplier: string | null }
+  | { type: "supplier"; supplier: Supplier; on: boolean }
 );
 export interface BasketItem {
   key: string; name: string; department: string; quantity: number; unit: Unit; optional: boolean; checked: boolean;
@@ -17,8 +21,10 @@ export interface BasketItem {
   match?: Match; product?: Product;
   /** Recipes that need it. */
   recipes?: string[];
+  /** Missing for the supermarket. */
+  supplier?: string;
 }
-export interface Basket { id: string; items: BasketItem[]; recipes?: { id: string; name: string; servings: number }[] }
+export interface Basket { id: string; items: BasketItem[]; recipes?: { id: string; name: string; servings: number }[]; suppliers?: Supplier[] }
 
 export const MAX_QUANTITY = 9999;
 
@@ -32,15 +38,25 @@ export function applyOp(basket: Basket, op: Op): Basket {
     case "choose": return change(op.key, { match: "ready", product: op.product });
     case "remove": return { ...basket, items: basket.items.filter((i) => i.key !== op.key) };
     case "finish": return { ...basket, recipes: op.carry ? basket.recipes : [], items: op.carry ? basket.items.filter((i) => !i.checked) : [] };
+    case "place": return change(op.key, at(op.supplier ?? undefined));
+    case "supplier": {
+      const suppliers = withSupplier(basket.suppliers ?? [], op.supplier, op.on);
+      const items = basket.items.map((i) => ({ ...i, ...at(suppliers.find((s) => s.departments.includes(i.department))?.name) }));
+      return { ...basket, suppliers, items };
+    }
     case "add": return parseItems(op.text).reduce(addItem, basket);
   }
 }
+
+/** Prices are the supermarket's, so they go when an item moves. The server fills them in when it comes back. */
+const at = (supplier?: string): Partial<BasketItem> => (supplier ? { supplier, match: undefined, product: undefined } : { supplier: undefined });
 
 function addItem(basket: Basket, p: ParsedItem): Basket {
   const old = basket.items.find((i) => i.key === p.key);
   if (!old) {
     const { key, name, department, quantity, unit, optional } = p;
-    return { ...basket, items: [...basket.items, { key, name, department, quantity, unit, optional, checked: false }] };
+    const supplier = basket.suppliers?.find((s) => s.departments.includes(department))?.name;
+    return { ...basket, items: [...basket.items, { key, name, department, quantity, unit, optional, checked: false, ...(supplier && { supplier }) }] };
   }
   const next = { ...old, checked: false, ...(p.explicit ? { quantity: p.quantity, unit: p.unit } : {}) };
   return { ...basket, items: basket.items.map((i) => (i === old ? next : i)) };
@@ -58,6 +74,8 @@ export function readOps(input: unknown): Op[] | undefined {
       case "quantity": return text(o.key, 500) && typeof o.quantity === "number" && o.quantity > 0 && o.quantity <= MAX_QUANTITY;
       case "remove": return text(o.key, 500);
       case "choose": return text(o.key, 500) && text(o.product?.id, 18) && /^\d+$/.test(o.product.id); // the server looks up the rest
+      case "place": return text(o.key, 500) && (o.supplier === null || text(o.supplier, 20));
+      case "supplier": return isSupplier(o.supplier) && typeof o.on === "boolean";
       case "finish": return typeof o.carry === "boolean";
       default: return false;
     }

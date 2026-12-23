@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Listed, type Need, type Product, basketTotal, cost, matchProduct, normalize, options, parseMessage } from "../src/index.ts";
+import { type Listed, type Need, type Product, basketTotal, cost, matchProduct, normalize, options, parseMessage, promoText } from "../src/index.ts";
 
 let next = 1;
 const item = (name: string, price: number, more: Partial<Listed> = {}): Listed =>
@@ -60,7 +60,17 @@ test("deals count only when there are enough", () => {
 test("basket total says what it leaves out", () => {
   const line = (name: string, optional = false) => ({ name, quantity: 1, unit: "unit" as const, optional, ...matchProduct(shelf, name) });
   const t = basketTotal([line("חלב"), line("קמח"), line("חיתולים"), line("מלון"), line("חומוס אחלה", true)]);
-  assert.deepEqual(t, { total: 10.82, about: false, priced: 2, counted: 4, ask: ["חיתולים"], missing: ["מלון"] });
+  assert.deepEqual(t, { total: 10.82, about: false, priced: 2, counted: 4, ask: ["חיתולים"], missing: ["מלון"], elsewhere: [] });
+  const other = basketTotal([line("חלב"), { ...line("קמח"), supplier: "ירקן" }]);
+  assert.deepEqual([other.counted, other.priced, other.elsewhere], [1, 1, ["ירקן"]]);
+});
+test("deals by weight, and deals with a limit", () => {
+  const beef: Product = { id: "1", name: "x", price: 74.9, weighted: true, promo: { qty: 1.9, total: 128.25 } };
+  const kilos = (quantity: number) => cost({ name: "בשר טחון", quantity, unit: "kg" }, beef).total;
+  assert.deepEqual([kilos(1), kilos(2)], [74.9, 135]);
+  const soap: Product = { id: "1", name: "x", price: 10, weighted: false, promo: { qty: 1, total: 5, limit: 2 } };
+  assert.equal(cost({ name: "אקונומיקה", quantity: 3, unit: "unit" }, soap).total, 20);
+  assert.deepEqual([promoText(beef), promoText(soap), promoText({ ...beef, promo: { qty: 0.25, total: 20 } })], ['2 ק"ג ב-135 ₪', "עד 2 פעמים בקנייה", "250 גרם ב-20 ₪"]);
 });
 test("asking for the total", () => {
   for (const t of ["כמה יוצא", "כמה זה יוצא?", "כמה עולה הסל", "כמה יעלה לי הכול", "כמה הסל שלי"]) assert.equal(parseMessage(t).intent, "total", t);

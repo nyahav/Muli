@@ -18,6 +18,7 @@ export type Parsed =
   | { intent: "add"; items: ParsedItem[] }
   | { intent: "remove"; items: ParsedItem[] }
   | { intent: "price"; query: string }
+  | { intent: "deals"; query?: string }
   | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" };
 
 const UNITS: [Unit, string][] = [
@@ -35,7 +36,7 @@ export const NUMBERS: Record<string, number> = {
   ארבע: 4, ארבעה: 4, חמש: 5, חמישה: 5, שש: 6, שישה: 6, שבע: 7, שבעה: 7, שמונה: 8, תשע: 9, תשעה: 9, עשר: 10, עשרה: 10,
 };
 
-const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price">][] = [
+const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price" | "deals">][] = [
   [/^(תפריט|עזרה|help|menu)$/, "help"],
   [/^(ה?רשימה( שלי)?|מה ברשימה|תראה לי את הרשימה|תראה רשימה)$/, "show"],
   [/^כמה (זה )?(יוצא|יצא|ייצא|יעלה|עולה|עולים|הסל|הרשימה)( לי| לנו)?( (הסל|הרשימה|הכל|הכול|הקניות|הקנייה|יוצא|יוצאת|עולה))?( שלי)?$/, "total"],
@@ -49,6 +50,8 @@ const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price">][
 export function parseMessage(text: string): Parsed {
   const t = normalize(text);
   for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
+  const deals = t.match(/^(?:ה?מבצעים|מבצעי היום|מבצע|מה (?:יש )?במבצע|(?:איזה|אילו) מבצעים(?: יש)?|הנחות)(?: של)?(?: היום)?(?: (?:על |של |ב(?=\S{3}))?(.+))?$/);
+  if (deals) return { intent: "deals", ...(deals[1] && { query: deals[1] }) };
   const price = t.match(/^(?:מחיר(?: של)?|כמה עולה|כמה עולים|כמה עולות|כמה זה)\s+(?:ה(?=\S{3}))?(.+)$/);
   if (price) return { intent: "price", query: price[1]! };
   const available = t.match(/^(?:איזה|אילו|איזו)\s+(.+?)\s+יש(?:\s+(?:לכם|להם|בסופר))?$/) ?? t.match(/^יש (?:לכם|להם|בסופר)\s+(.+)$/);

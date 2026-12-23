@@ -16,6 +16,7 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 | `npm test` | Unit tests |
 | `npm run e2e` | Full bot test with a stand-in for WhatsApp |
 | `npm run check:recipes` | Prices Muli's own dishes, with what goes on the list |
+| `npm run check:deals` | Lists today's deals by department |
 | `npm run check:products` | Lists the product Muli picks for every everyday item |
 
 ## Layout

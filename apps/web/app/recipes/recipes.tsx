@@ -1,6 +1,6 @@
 "use client";
 
-import { type Dish, IDEAS, MAX_SERVINGS, type Recipe, type Total, countItems, dishKey, factorOf, formatCooking, normalize, parseRecipe, planDish, recipeText } from "@muli/core";
+import { type Dish, IDEAS, MAX_SERVINGS, type Recipe, type Total, countItems, dishKey, factorOf, formatCooking, normalize, parseRecipe, planDish, recipeText, leftOut } from "@muli/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -146,7 +146,7 @@ function DishScreen({ recipe, servings: start, trouble, onAdd, onEdit, onDelete 
   }, [dish]);
 
   const tick = (key: string, on: boolean) => setDish({ ...dish, have: on ? [...have, key] : have.filter((k) => k !== key) });
-  const without = total ? [...total.ask, ...total.missing] : [];
+  const without = total ? leftOut(total) : [];
   return (
     <div className="page">
       <header>

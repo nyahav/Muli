@@ -1,7 +1,8 @@
-import { type ParsedItem, type Product, basketTotal, countItems, formatList, options, parseItems, parseMessage, priceNow } from "@muli/core";
+import { type ParsedItem, type Product, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, priceNow, promoText, readSupplier, withSupplier } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
-import { activeBasketId, addItems, choose, finishBasket, readBasket } from "./basket.ts";
+import { activeBasketId, addItems, choose, finishBasket, places, readBasket, setSuppliers } from "./basket.ts";
+import { someDeals } from "./deals.ts";
 import { type RecipeAnswer, recipeButton, recipeChat } from "./recipe-chat.ts";
 import { takeOffByName } from "./recipes.ts";
 import { weekButton, weekChat } from "./week-chat.ts";
@@ -15,8 +16,10 @@ const HELP = `*מה אפשר לכתוב לי:*
 • "מתכונים", לרעיונות ולמתכונים שלכם
 • "תוריד חלב"
 • "כמה עולה קוטג"
+• "מבצעי היום", או "מבצעים על קפה"
 • "כמה יוצא", למחיר של כל הסל
 • "הרשימה"
+• קונים גם במקום אחר? "קונים ירקות בירקן"
 • "סל חדש"
 • "מחק אותי"`;
 
@@ -32,6 +35,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   let showList = false;
   let showTotal = false;
   let recipe: RecipeAnswer | undefined;
+  let deals = false;
   /** Handles the recipe part of a message, and returns true when nothing is left for the list. */
   const useRecipe = async (answer: RecipeAnswer | undefined) => {
     if (!answer) return false;
@@ -59,6 +63,8 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       continue;
     }
     const body = m.body.slice(0, 4000);
+    const place = await supplierReply(db, accountId, body);
+    if (place) { parts.push(place.text); showList ||= place.showList; continue; }
     if (await useRecipe(await weekChat(db, accountId, body) ?? await recipeChat(db, accountId, body))) continue;
     const p = parseMessage(m.body.slice(0, 4000));
     switch (p.intent) {
@@ -71,6 +77,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
         break;
       }
       case "price": parts.push(await priceReply(db, p.query)); break;
+      case "deals": parts.push(await dealsReply(db, p.query)); deals = true; break;
       case "show": showList = true; break;
       case "total": showTotal = true; break;
       case "new":
@@ -104,6 +111,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     parts.push(recipe!.text!);
     buttons = waiting;
   } else if (recipe?.page) link ??= await createLink(db, accountId, recipe.page);
+  if (deals && !waiting) link ??= await createLink(db, accountId, "deals");
   if (showTotal && !waiting) {
     const total = await totalReply(db, accountId);
     parts.push(total.text);
@@ -123,6 +131,12 @@ async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedIt
   for (const i of items) {
     const r = await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [basket, i.key]);
     const dish = r.rowCount ? undefined : await takeOffByName(db, accountId, i.name);
+    if (!r.rowCount && !dish && i.name.includes(" ")) {
+      // A product from the deals page has the store's long name, so the start of it is enough.
+      const { rows } = await db.query("select id, name, item_key from basket_items where basket_id = $1", [basket]);
+      const close = rows.filter((x) => normalize(x.name).startsWith(i.name));
+      if (close.length === 1) { await db.query("delete from basket_items where id = $1", [close[0].id]); removed.push(close[0].name); continue; }
+    }
     (r.rowCount || dish ? removed : missing).push(dish ? `המצרכים ל${dish}` : i.name);
   }
   return { removed, missing };
@@ -131,12 +145,14 @@ async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedIt
 /** "כמה יוצא": the sum, what it leaves out, and one question if a product still has to be chosen. */
 async function totalReply(db: pg.PoolClient, accountId: string): Promise<{ text: string; buttons?: Reply["buttons"] }> {
   const { id, items } = await readBasket(db, accountId);
+  if (items.length && items.every((i) => i.supplier)) return { text: "כל הרשימה נקנית מחוץ לסופר, ושם אין לי מחירים." };
   if (!items.length) return { text: "הרשימה ריקה, אז בינתיים 0 ₪. מה חסר בבית?" };
   const t = basketTotal(items);
   const lines = t.priced
     ? [`*הסל שלך ביוחננוף אור יהודה: ${t.about ? "בערך " : ""}${shekels(t.total)}*`, t.priced === t.counted ? countItems(t.counted) + "." : `${t.priced} מתוך ${countItems(t.counted)}.`]
     : ["עוד אין לי מחיר לסל."];
   if (t.missing.length) lines.push(`לא מצאתי מחיר: ${t.missing.join(", ")}.`);
+  if (t.elsewhere.length) lines.push(`בלי ${t.elsewhere.map((s) => `מה שקונים ב${s}`).join(", ")}.`);
   if (t.about) lines.push("משקל של ירקות, פירות ובשר הוא הערכה.");
   lines.push(`מחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`);
 
@@ -159,6 +175,35 @@ async function answerChoice(db: pg.PoolClient, accountId: string, button: string
   if (!rows[0]) return undefined;
   await choose(db, accountId, rows[0].item_key, product);
   return rows[0].name;
+}
+
+/** "קונים ירקות בירקן", "הכול בסופר", or "רשימה לירקן". Undefined for anything else. */
+async function supplierReply(db: pg.PoolClient, accountId: string, body: string): Promise<{ text: string; showList: boolean } | undefined> {
+  const { suppliers } = await places(db, accountId);
+  const said = readSupplier(body, suppliers);
+  if (!said) return undefined;
+  if (said.type === "list") {
+    const items = (await readBasket(db, accountId)).items.filter((i) => i.supplier === said.name && !i.checked);
+    return { showList: false, text: items.length ? formatList(items) : `אין כרגע ברשימה כלום ל${said.name}.` };
+  }
+  if (said.type === "buy") {
+    await setSuppliers(db, accountId, withSupplier(suppliers, said.supplier, true));
+    const { name, departments } = said.supplier;
+    return { showList: true, text: `רשמתי: ${departments.join(" וגם ")} ב${name}. כתבו "רשימה ל${name}" כדי לקבל רק את החלק הזה, ואפשר להעביר אותו הלאה. לביטול: "הכול בסופר".` };
+  }
+  const back = said.departments;
+  await setSuppliers(db, accountId, back ? suppliers.map((s) => ({ ...s, departments: s.departments.filter((d) => !back.includes(d)) })).filter((s) => s.departments.length) : []);
+  return { showList: true, text: back ? `רשמתי: ${back.join(" וגם ")} בסופר.` : "רשמתי: הכול בסופר." };
+}
+
+async function dealsReply(db: pg.PoolClient, query?: string): Promise<string> {
+  const deals = await someDeals(query, query ? 6 : 5);
+  if (!deals.length) return query ? `לא מצאתי היום מבצע על ${query}.` : "אין לי כרגע מבצעים להציג.";
+  const lines = deals.map((d) => {
+    const p = d.products[0]!, kilo = p.weighted ? ' לק"ג' : "";
+    return `• ${d.name}: *${p.promo!.qty === 1 ? shekels(p.promo!.total) + kilo : promoText(p)}*, במקום ${shekels(p.price)}${kilo || (p.promo!.qty === 1 ? "" : " ליחידה")}${p.promo!.qty === 1 && p.promo!.limit ? ` (${promoText(p)})` : ""}`;
+  });
+  return [`*${query ? `מבצעים על ${query}` : "מבצעי היום"}, יוחננוף אור יהודה:*`, ...lines, `לפי המחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`].join("\n");
 }
 
 async function priceReply(db: pg.PoolClient, query: string): Promise<string> {

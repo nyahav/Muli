@@ -1,6 +1,5 @@
 import {
-  type Dish, IDEAS, MAX_SERVINGS, countItems, findExact, formatItem, factorOf, formatCooking, looksLikeRecipe, normalize, parseItems, parseRecipe, readRecipeRequest, shoppingFor,
-} from "@muli/core";
+  type Dish, IDEAS, MAX_SERVINGS, countItems, findExact, formatItem, factorOf, formatCooking, looksLikeRecipe, normalize, parseItems, parseRecipe, readRecipeRequest, shoppingFor, leftOut } from "@muli/core";
 import type pg from "pg";
 import { shekels } from "./prices.ts";
 import { type Draft, addDish, dishCost, dropDraft, planRequest, readDraft, rescale, savedRecipes, writeDraft } from "./recipes.ts";
@@ -15,7 +14,7 @@ export interface RecipeAnswer {
   /** The list changed, so show it. */
   added?: boolean;
   /** Offer a button to this page. */
-  page?: "recipes" | "week";
+  page?: "recipes" | "week" | "deals";
 }
 
 const YES = /^(כן|להוסיף|תוסיף|תוסיפי|תוסיפו|הוסף|יאללה|אישור|מאשרת?|סבבה|אוקיי|אוקי|ok)( את)?( לרשימה| הכול| הכל)?$/;
@@ -118,7 +117,7 @@ async function show(db: pg.PoolClient, accountId: string, { code, dishes }: Draf
   if (have.length) lines.push(`\n*לא בקנייה, כי יש בבית:* ${have.join(", ")}.`);
   const cost = items.length ? await dishCost(db, accountId, dishes) : undefined;
   if (cost?.priced) {
-    const without = [...cost.ask, ...cost.missing];
+    const without = leftOut(cost);
     lines.push(`\nהקנייה הזו: בערך *${shekels(Math.round(cost.total))}*${without.length ? `, בלי ${without.join(", ")}` : ""}.`);
   }
   const example = [items[0] && `"יש ${items[0].name}"`, have[0] && `"אין ${have[0]}"`].filter(Boolean).join(" או ");

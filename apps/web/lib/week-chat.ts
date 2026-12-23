@@ -1,4 +1,4 @@
-import { DAY_NAMES, type Dish, MAX_SERVINGS, type WeekMessage, countItems, eatingOut, factorOf, formatCooking, normalize, readWeek, shoppingFor, shortDate } from "@muli/core";
+import { DAY_NAMES, type Dish, MAX_SERVINGS, type WeekMessage, countItems, eatingOut, factorOf, formatCooking, normalize, readWeek, shoppingFor, shortDate, leftOut } from "@muli/core";
 import type pg from "pg";
 import { shekels } from "./prices.ts";
 import { type RecipeAnswer, readAnswer, saidKeys } from "./recipe-chat.ts";
@@ -115,7 +115,7 @@ async function show(db: pg.PoolClient, accountId: string, note?: string): Promis
   }
   const dishes = open.map((d) => d.dish), items = shoppingFor(dishes);
   const cost = await dishCost(db, accountId, dishes);
-  const without = cost ? [...cost.ask, ...cost.missing] : [];
+  const without = cost ? leftOut(cost) : [];
   lines.push(`\n*לקנות:* ${countItems(items.length)}${cost?.priced ? `, בערך *${shekels(Math.round(cost.total))}*${without.length ? ` בלי ${without.join(", ")}` : ""}` : ""}.`);
   const have = [...new Set(dishes.flatMap((d) => d.recipe.ingredients.filter((i) => d.have.includes(i.key)).map((i) => i.name)))];
   if (have.length) lines.push(`*לא בקנייה, כי יש בבית:* ${have.join(", ")}.`);

@@ -35,8 +35,8 @@ header h1 { flex: 1; }
 .add input::placeholder { color: var(--ink-soft); opacity: 1; }
 textarea { display: block; width: 100%; padding: 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 textarea::placeholder { color: var(--ink-soft); opacity: 1; }
-.cooks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.cook { display: grid; min-height: 48px; padding: 9px 14px; border-radius: 4px; background: var(--surface); color: var(--brand); text-decoration: none; }
+.cooks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.cook { display: grid; min-height: 48px; padding: 9px 12px; border-radius: 4px; background: var(--surface); color: var(--brand); text-decoration: none; }
 .link { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: none; }
 .primary.link { justify-content: center; border-radius: 4px; }
 footer .primary.link { display: flex; }
@@ -45,6 +45,18 @@ footer .primary.link { display: flex; }
 .wide { width: 100%; margin-top: 8px; }
 select { width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; }
 .after + .controls { margin-top: 8px; }
+.plain { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.chips { display: flex; gap: 8px; margin: 14px -16px 0; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
+.chips button { flex-shrink: 0; border: 2px solid var(--line); background: var(--surface); }
+.chips button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: #fff; }
+.chips [aria-pressed="true"] small { color: inherit; }
+.deal-row { cursor: default; padding-inline-end: 0; }
+.deal-row .quiet, .kinds .quiet { flex-shrink: 0; padding: 0 12px; }
+.kinds { padding-inline-end: 0; }
+.kinds li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+.share { margin-top: 6px; }
+.where { display: grid; gap: 6px; margin-top: 16px; font-weight: 700; }
+.flat { padding: 4px 0; }
 .still { cursor: default; }
 .people { flex: 1; }
 .above { display: block; margin: 0 0 10px; }

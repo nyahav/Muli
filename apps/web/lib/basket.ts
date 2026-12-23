@@ -1,4 +1,4 @@
-import { type Basket, type BasketItem, type Op, type ParsedItem, matchProduct, parseItems } from "@muli/core";
+import { type Basket, type BasketItem, type Op, type ParsedItem, type Supplier, matchProduct, parseItems, withSupplier } from "@muli/core";
 import type pg from "pg";
 import { pool } from "./db.ts";
 import { HOME_BRANCH, loadShelf } from "./prices.ts";
@@ -21,11 +21,34 @@ export async function readBasket(db: pg.PoolClient, accountId: string): Promise<
   const { rows: recipes } = await db.query<{ id: string; name: string; servings: number; keys: string[] }>(
     `select id, name, servings, array(select p->>'key' from jsonb_array_elements(parts) p) as keys from basket_recipes where basket_id = $1 order by id`, [id]);
   const match = await matcher(db, accountId);
+  const { suppliers, placeOf } = await places(db, accountId);
   const items = rows.map((i) => {
+    const supplier = placeOf(i.key, i.department);
     const forDishes = recipes.filter((r) => r.keys.includes(i.key)).map((r) => r.name);
-    return { ...i, ...match?.(i.key, i.name), ...(forDishes.length && { recipes: forDishes }) };
+    return { ...i, ...(supplier ? { supplier } : match?.(i.key, i.name)), ...(forDishes.length && { recipes: forDishes }) };
   });
-  return { id, items, recipes: recipes.map(({ keys: _, ...r }) => r) };
+  return { id, items, recipes: recipes.map(({ keys: _, ...r }) => r), suppliers };
+}
+
+/** Where this household buys things. "placeOf" is undefined for the supermarket. */
+export async function places(db: pg.PoolClient, accountId: string): Promise<{ suppliers: Supplier[]; placeOf: (key: string, department: string) => string | undefined }> {
+  const suppliers = (await db.query<Supplier>("select name, departments from suppliers where account_id = $1 order by name", [accountId])).rows;
+  if (!suppliers.length) return { suppliers, placeOf: () => undefined };
+  const own = new Map((await db.query("select item_key, supplier from supplier_items where account_id = $1", [accountId])).rows.map((r) => [r.item_key as string, (r.supplier ?? undefined) as string | undefined]));
+  return { suppliers, placeOf: (key, department) => (own.has(key) ? own.get(key) : suppliers.find((s) => s.departments.includes(department))?.name) };
+}
+
+/** Where one item is bought from now on. The supermarket is remembered even before there are suppliers. */
+export async function placeAt(db: pg.PoolClient, accountId: string, itemKey: string, supplier: string | null): Promise<void> {
+  if (supplier && !(await places(db, accountId)).suppliers.some((s) => s.name === supplier)) return;
+  await db.query("insert into supplier_items values ($1,$2,$3) on conflict (account_id, item_key) do update set supplier = excluded.supplier", [accountId, itemKey, supplier]);
+}
+
+export async function setSuppliers(db: pg.PoolClient, accountId: string, next: Supplier[]): Promise<void> {
+  await db.query("delete from suppliers where account_id = $1 and name <> all($2)", [accountId, next.map((s) => s.name)]);
+  for (const s of next) {
+    await db.query("insert into suppliers values ($1,$2,$3) on conflict (account_id, name) do update set departments = excluded.departments", [accountId, s.name, s.departments]);
+  }
 }
 
 /** Finds the product for an item, starting with what this household chose before. Undefined when there are no prices. */
@@ -86,6 +109,8 @@ async function apply(db: pg.PoolClient, accountId: string, op: Op): Promise<void
     case "quantity": await db.query("update basket_items set quantity = $3 where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.quantity]); break;
     case "remove": await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [op.basketId, op.key]); break;
     case "choose": await choose(db, accountId, op.key, op.product.id); break;
+    case "place": await placeAt(db, accountId, op.key, op.supplier); break;
+    case "supplier": await setSuppliers(db, accountId, withSupplier((await places(db, accountId)).suppliers, op.supplier, op.on)); break;
     case "finish": await finishBasket(db, accountId, op.basketId, op.carry); break;
   }
 }
