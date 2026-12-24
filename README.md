@@ -14,7 +14,8 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 | `npm run prices` | Downloads new price files. Safe to repeat |
 | `npm run dev` | Starts the bot on port 3000 |
 | `npm test` | Unit tests |
-| `npm run e2e` | Full bot test with a stand-in for WhatsApp |
+| `npm run e2e recipes` | Bot test of one topic, after a short core test. Topics: menu, prices, recipes, week, suppliers, deals, lists, members, signup |
+| `npm run e2e` | Every topic. Run it before a deploy |
 | `npm run check:recipes` | Prices Muli's own dishes, with what goes on the list |
 | `npm run check:deals` | Lists today's deals by department |
 | `npm run wa:picture` | Sets the bot's WhatsApp profile picture to the logo |

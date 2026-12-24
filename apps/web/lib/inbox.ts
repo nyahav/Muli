@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pool } from "./db.ts";
 import { type Incoming, type Reply, respond } from "./muli.ts";
+import { lockChat, rememberName, withNews } from "./lists.ts";
 import { HOME_BRANCH } from "./prices.ts";
 import type { Inbound } from "./whatsapp.ts";
 
@@ -13,8 +14,10 @@ function phoneHash(phone: string): string {
   return createHmac("sha256", key).update(phone).digest("hex");
 }
 
+interface Stored { messageId: string; userId: string }
+
 /** Stores a message once. Returns undefined when Meta sent us a repeat. */
-export async function store(m: Inbound): Promise<{ messageId: string; userId: string } | undefined> {
+export async function store(m: Inbound): Promise<Stored | undefined> {
   const hash = phoneHash(m.from);
   const db = await pool.connect();
   try {
@@ -40,26 +43,33 @@ export async function store(m: Inbound): Promise<{ messageId: string; userId: st
 }
 
 /** Gives the person a moment to send another line, then answers everything at once. A tap is complete, so it never waits. */
-export async function answer(saved: { messageId: string; userId: string }, tapped = false): Promise<Reply | undefined> {
-  if (!tapped) await sleep(WAIT_MS);
+export async function answer(saved: Stored, m: Pick<Inbound, "type" | "name" | "muli">): Promise<Reply | undefined> {
+  if (m.type !== "button") await sleep(WAIT_MS);
+  // Someone joining locks one more list, so two people can wait for each other. The database stops one of them, and it runs again.
+  return reply(saved, m).catch((e) => { if (e?.code === "40P01") return reply(saved, m); throw e; });
+}
+
+async function reply(saved: Stored, { name, muli }: Pick<Inbound, "name" | "muli">): Promise<Reply | undefined> {
   const db = await pool.connect();
   try {
     await db.query("begin");
     await db.query("select pg_advisory_xact_lock($1)", [saved.userId]);
     const { rows } = await db.query<Incoming & { id: string }>(
-      "select id, type, body from inbound_messages where user_id = $1 and processed_at is null order by id", [saved.userId]);
+      "select id, type, body, received_at as at from inbound_messages where user_id = $1 and processed_at is null order by id", [saved.userId]);
     // A newer message has its own timer and will answer for all of them.
     if (rows.at(-1)?.id !== saved.messageId) {
       await db.query("rollback");
       return undefined;
     }
     const user = (await db.query("select account_id from users where id = $1", [saved.userId])).rows[0];
-    await db.query("select 1 from accounts where id = $1 for update", [user.account_id]); // the list page may be saving too
+    const who = { accountId: user.account_id, userId: saved.userId, name };
+    const lists = await lockChat(db, who); // the list page or another member may be saving too
     const seen = await db.query("select 1 from inbound_messages where user_id = $1 and processed_at is not null limit 1", [saved.userId]);
     await db.query("update inbound_messages set processed_at = now() where id = any($1)", [rows.map((r) => r.id)]);
-    const reply = await respond(db, user.account_id, !seen.rowCount, rows);
+    const answer = await withNews(db, saved.userId, await respond(db, { who, lists, muli }, !seen.rowCount, rows));
+    await rememberName(db, saved.userId, name);
     await db.query("commit");
-    return reply;
+    return answer;
   } catch (e) {
     await db.query("rollback");
     throw e;

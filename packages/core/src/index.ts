@@ -8,3 +8,4 @@ export * from "./week.ts";
 export * from "./suppliers.ts";
 export * from "./aisles.ts";
 export * from "./deals.ts";
+export * from "./lists.ts";

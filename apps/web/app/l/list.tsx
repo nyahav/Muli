@@ -1,16 +1,39 @@
 "use client";
 
-import { type Basket, type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, SUPERMARKET, SUPPLIER_IDEAS, type Supplier, type Total, basketTotal, cost, countItems, formatAmount, formatList, formatSize, parseItems, priceNow, promoText, shownQuantity } from "@muli/core";
+import { type Basket, type BasketItem, DEPARTMENTS, MAX_LISTS, MAX_QUANTITY, PRIVATE, type Product, SUPERMARKET, SUPPLIER_IDEAS, type Supplier, type Total, basketTotal, cost, countItems, formatAmount, formatList, formatSize, isTaken, MAX_MEMBERS, parseItems, priceNow, promoText, shownQuantity } from "@muli/core";
 import Link from "next/link";
-import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type Change, LOADING, createListStore } from "../../lib/list-store.ts";
+import { type FormEvent, type RefObject, createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Change, LOADING, type ListStore, listStore } from "../../lib/list-store.ts";
 import { Logo } from "../logo.tsx";
 import { PriceTag, shekels } from "../parts.tsx";
 
-const store = createListStore();
+const StoreContext = createContext<ListStore | undefined>(undefined);
+const useStore = () => use(StoreContext)!;
 const MODE = "muli-shopping";
 
+/** One list at a time. The address says which: "/l" is the private one. */
 export function List() {
+  const [id, setId] = useState<string>();
+  useEffect(() => {
+    const read = () => setId(new URLSearchParams(location.search).get("list")?.match(/^\d{1,18}$/)?.[0] ?? "");
+    read();
+    keepForOffline();
+    addEventListener("popstate", read);
+    return () => removeEventListener("popstate", read);
+  }, []);
+  if (id === undefined) return <main className="notice" aria-busy><Logo /><p role="status">רגע, מתגלגל בין המדפים.</p></main>;
+  const go = (to: string) => {
+    if (to === id) return;
+    history.pushState(null, "", to ? `/l?list=${to}` : "/l");
+    setId(to);
+    scrollTo(0, 0);
+  };
+  return <StoreContext value={listStore(id)}><OneList key={id} id={id} go={go} /></StoreContext>;
+}
+
+function OneList({ id, go }: { id: string; go: (id: string) => void }) {
+  const store = useStore();
+  const mode = id ? `${MODE}-${id}` : MODE;
   const { phase, basket, waiting, trouble } = useSyncExternalStore(store.subscribe, store.get, () => LOADING);
   const [shopping, setShopping] = useState(false);
   const [open, setOpen] = useState<string>();
@@ -19,18 +42,19 @@ export function List() {
   const [text, setText] = useState("");
   const finish = useRef<HTMLDialogElement>(null);
   const shops = useRef<HTMLDialogElement>(null);
+  const create = useRef<HTMLDialogElement>(null);
+  const manage = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    try { setShopping(localStorage.getItem(MODE) === "1"); } catch { /* storage is blocked */ }
-    keepForOffline();
+    try { setShopping(localStorage.getItem(mode) === "1"); } catch { /* storage is blocked */ }
     return store.start();
-  }, []);
+  }, [store, mode]);
 
   const shop = (on: boolean) => {
     setShopping(on);
     setOpen(undefined);
     setClosed(false);
-    try { localStorage.setItem(MODE, on ? "1" : "0"); } catch { /* storage is blocked */ }
+    try { localStorage.setItem(mode, on ? "1" : "0"); } catch { /* storage is blocked */ }
     scrollTo(0, 0);
   };
 
@@ -40,6 +64,16 @@ export function List() {
         <Logo />
         <h1>הקישור כבר לא בתוקף</h1>
         <p>כתבו למלי בוואטסאפ ״הרשימה״, ותקבלו קישור חדש.</p>
+      </main>
+    );
+  }
+  if (phase === "gone") {
+    return (
+      <main className="notice">
+        <Logo />
+        <h1>הרשימה הזו לא פתוחה אצלכם</h1>
+        <p>אולי היא נמחקה, או שאתם כבר לא חברים בה.</p>
+        <button className="primary" onClick={() => go("")}>לרשימה הפרטית שלי</button>
       </main>
     );
   }
@@ -55,6 +89,7 @@ export function List() {
   }
 
   // Everything about suppliers stays hidden until someone says they use one.
+  const { list } = basket;
   const suppliers = basket.suppliers ?? [];
   const place = suppliers.length && (tab === SUPERMARKET || suppliers.some((s) => s.name === tab)) ? tab : undefined;
   const at = (name: string) => basket.items.filter((i) => (i.supplier ?? SUPERMARKET) === name);
@@ -68,7 +103,7 @@ export function List() {
   const wanted = typed.length === 1 && typed[0]!.name.length > 1 ? typed[0]!.name : undefined;
   const row = (i: BasketItem) => shopping || i.checked
     ? <Tick key={i.key} item={i} />
-    : <Item key={i.key} item={i} suppliers={suppliers} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
+    : <Item key={i.key} item={i} suppliers={suppliers} list={list} taken={isTaken(basket, i)} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
 
   return (
     <div className={shopping ? "page shopping" : "page"}>
@@ -82,9 +117,11 @@ export function List() {
       <p className="status" role="status">
         {trouble === "offline" && `אין קליטה כרגע. ${waiting ? "השינויים שמורים בטלפון ויישלחו כשהיא תחזור." : "הרשימה שמורה בטלפון."}`}
         {trouble === "server" && "לא הצלחתי לעדכן. השינויים שמורים בטלפון, ואנסה שוב מיד."}
+        {!trouble && basket.taken && `כבר נתפס: ${basket.taken.join(", ")}. אפשר לבחור משהו אחר.`}
       </p>
 
       <main>
+        {!shopping && basket.lists && <Switcher lists={basket.lists} id={id} go={go} create={() => create.current?.showModal()} />}
         <AddForm text={text} setText={setText} onAdd={() => setClosed(false)} />
         {wanted ? <Found key="found" words={wanted} basket={basket} close={() => setText("")} /> : <>
         {suppliers.length > 0 && (
@@ -97,7 +134,7 @@ export function List() {
         )}
         {!shopping && !elsewhere && <Summary total={total} />}
         {!shopping && elsewhere && left.length > 0 && <Share name={place} items={left} />}
-        {!shopping && !place && (
+        {!shopping && !place && !list && (
           <nav className="cooks">
             <Link className="cook" href="/week"><strong>השבוע</strong><small>מה אוכלים</small></Link>
             <Link className="cook" href="/recipes"><strong>מתכונים</strong><small>{basket.recipes?.length ? `${basket.recipes.length === 1 ? "מנה אחת" : `${basket.recipes.length} מנות`} בסל` : "מה מבשלים"}</small></Link>
@@ -120,12 +157,16 @@ export function List() {
           .map(([name, there]) => <section key={name}><h2 className="department">{name}</h2><ul>{there.map(row)}</ul></section>)}
         {bought.length > 0 && <section><h2 className="department">כבר בעגלה</h2><ul>{bought.map(row)}</ul></section>}
         {!shopping && !place && <button className="quiet after" onClick={() => shops.current?.showModal()}>{suppliers.length ? "איפה קונים?" : "קונים גם אצל ירקן או קצב?"}</button>}
+        {!shopping && !place && !basket.lists && <button className="quiet" onClick={() => create.current?.showModal()}>רשימה עם עוד אנשים?</button>}
+        {!shopping && !place && list && <button className="quiet" onClick={() => manage.current?.showModal()}>{list.members.length === 1 ? "ניהול הרשימה והזמנת אנשים" : `מי ברשימה? ${list.members.length} אנשים`}</button>}
         </>}
       </main>
 
       {basket.items.length > 0 && (
         <footer>
-          {shopping
+          {shopping && list && !list.mine
+            ? <button className="primary" onClick={() => shop(false)}>לחזור לרשימה</button> /* only the manager closes it for everyone */
+            : shopping
             ? <button className="primary" onClick={() => finish.current?.showModal()}>סיימתי</button>
             : <button className="primary" onClick={() => shop(true)}>יוצאים לקנות</button>}
         </footer>
@@ -135,12 +176,141 @@ export function List() {
         <FinishForm left={basket.items.filter((i) => !i.checked).length} onFinish={(carry) => { store.change({ type: "finish", carry }); shop(false); setClosed(true); }} />
       </dialog>
       <dialog ref={shops} aria-labelledby="shops-title"><Shops suppliers={suppliers} /></dialog>
+      <dialog ref={create} aria-labelledby="create-title"><NewList dialog={create} go={go} /></dialog>
+      {list && <dialog ref={manage} aria-labelledby="manage-title"><Manage list={list} dialog={manage} go={go} /></dialog>}
     </div>
+  );
+}
+
+function Switcher({ lists, id, go, create }: { lists: { id: string; name: string }[]; id: string; go: (id: string) => void; create: () => void }) {
+  const here = useRef<HTMLButtonElement>(null);
+  useEffect(() => { here.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, []); // in new browsers it returns a promise, which is no cleanup
+  return (
+    <nav className="chips lists" aria-label="הרשימות שלי">
+      {lists.map((l) => <button key={l.id} ref={l.id === id ? here : undefined} aria-pressed={l.id === id} onClick={() => go(l.id)}><bdi>{l.name}</bdi></button>)}
+      {lists.length < MAX_LISTS && <button onClick={create}>רשימה חדשה +</button>}
+    </nav>
+  );
+}
+
+const PROBLEMS: Record<string, string> = {
+  taken: "כבר יש לכם רשימה בשם הזה.", full: `יש לכם כבר ${MAX_LISTS} רשימות, וזה המקסימום.`,
+  gone: "הרשימה השתנתה בינתיים. סגרו ונסו שוב.", "not yours": "את זה יכול רק מי שמנהל את הרשימה.",
+};
+/** Changes to the lists themselves need reception: other people are waiting on the other side. */
+async function changeLists(body: object): Promise<{ id?: string; error?: string }> {
+  try {
+    const r = await fetch("/api/lists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+    const answer = await r.json();
+    return r.ok ? answer : { error: PROBLEMS[answer.error] ?? "לא הצלחתי. נסו שוב בעוד רגע." };
+  } catch { return { error: "לא הצלחתי. צריך קליטה בשביל זה." }; }
+}
+
+/** An empty value is no limit. */
+function Limit({ value, change }: { value: number | null; change: (limit: number | null) => void }) {
+  return (
+    <label className="where">כמה אנשים יכולים להירשם לאותו מוצר?
+      <select value={value ?? ""} onChange={(e) => change(e.target.value ? Number(e.target.value) : null)}>
+        <option value="1">אדם אחד</option>
+        {Array.from({ length: MAX_MEMBERS - 1 }, (_, i) => <option key={i} value={i + 2}>עד {i + 2} אנשים</option>)}
+        <option value="">בלי הגבלה</option>
+      </select>
+    </label>
+  );
+}
+
+function NewList({ dialog, go }: { dialog: RefObject<HTMLDialogElement | null>; go: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [limit, setLimit] = useState<number | null>(1);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    const { id, error } = await changeLists({ type: "create", name, limit });
+    setBusy(false);
+    setError(error);
+    if (id) { dialog.current?.close(); go(id); }
+  };
+  return (
+    <form onSubmit={submit}>
+      <h2 id="create-title">רשימה חדשה</h2>
+      <p>ליום הולדת, לחג, למשרד או לבית. רק מי שתזמינו יראה אותה. ״{PRIVATE}״ נשארת פרטית.</p>
+      <input className="field" aria-label="שם הרשימה" placeholder="למשל יום הולדת בגן" value={name} maxLength={24} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      <Limit value={limit} change={setLimit} />
+      <p className="problem" role="status">{error}</p>
+      <button className="primary" disabled={busy}>לפתוח רשימה</button>
+      <button type="button" className="quiet" onClick={() => dialog.current?.close()}>ביטול</button>
+    </form>
+  );
+}
+
+/** Who is on a shared list. Its manager also renames, removes and deletes; the others can leave. */
+function Manage({ list, dialog, go }: { list: NonNullable<Basket["list"]>; dialog: RefObject<HTMLDialogElement | null>; go: (id: string) => void }) {
+  const store = useStore();
+  const [name, setName] = useState(list.name);
+  const [sure, setSure] = useState<{ type: "leave" | "delete" | "remove"; user?: string; name?: string }>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const alone = list.members.length === 1;
+  const send = async (body: { type: string; user?: string; name?: string; limit?: number | null }) => {
+    if (busy) return;
+    setBusy(true);
+    const { error } = await changeLists({ type: body.type, user: body.user, name: body.name, limit: body.limit, list: list.id });
+    setBusy(false);
+    setError(error);
+    setSure(undefined);
+    if (error) return;
+    void store.sync();
+    if (body.type === "leave" || body.type === "delete") go("");
+    else if (body.type === "rename") dialog.current?.close();
+  };
+  if (sure) {
+    const [title, text, yes] = {
+      leave: [`לעזוב את ״${list.name}״?`, "היא תישאר לשאר החברים. כדי לחזור תצטרכו הזמנה חדשה.", "לעזוב"],
+      delete: [`למחוק את ״${list.name}״?`, `הרשימה וכל מה שבה יימחקו${alone ? "" : " לכל החברים"}, ואי אפשר לשחזר.`, "למחוק"],
+      remove: [`להסיר את ${sure.name}?`, "הרשימה תיסגר שם מיד. מה שכבר נוסף יישאר בה.", "להסיר"],
+    }[sure.type];
+    return (
+      <form onSubmit={(e) => { e.preventDefault(); void send(sure); }}>
+        <h2 id="manage-title">{title}</h2>
+        <p>{text}</p>
+        <button className="remove" disabled={busy}>{yes}</button>
+        <button type="button" className="quiet" onClick={() => setSure(undefined)}>לא עכשיו</button>
+      </form>
+    );
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void send({ type: "rename", name }); }}>
+      <h2 id="manage-title">{list.name}</h2>
+      <ul className="members">{list.members.map((m, i) => (
+        <li key={m.id}>
+          <span className="name"><bdi>{m.name}</bdi>{(m.me || i === 0) && <small> ({[m.me && "אתם", i === 0 && "ניהול"].filter(Boolean).join(", ")})</small>}</span>
+          {list.mine && !m.me && <button type="button" className="quiet" aria-label={`להסיר: ${m.name}`} onClick={() => setSure({ type: "remove", user: m.id, name: m.name })}>להסיר</button>}
+        </li>
+      ))}</ul>
+      <p className="note">להזמנת אנשים כתבו למלי בוואטסאפ: ״להזמין ל{list.name}״.</p>
+      {list.mine && (
+        <div className="rename">
+          <input className="field" aria-label="שם הרשימה" value={name} maxLength={24} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+          <button className="secondary" disabled={busy || !name.trim() || name.trim() === list.name}>לשנות שם</button>
+        </div>
+      )}
+      {list.mine && <Limit value={list.limit} change={(limit) => void send({ type: "limit", limit })} />}
+      <p className="problem" role="status">{error}</p>
+      <button type="button" className="primary" onClick={() => dialog.current?.close()}>סגירה</button>
+      <div className="ends">
+        {!alone && <button type="button" className="quiet" onClick={() => setSure({ type: "leave" })}>לעזוב את הרשימה</button>}
+        {list.mine && <button type="button" className="quiet danger" onClick={() => setSure({ type: "delete" })}>למחוק את הרשימה</button>}
+      </div>
+    </form>
   );
 }
 
 /** Off by default. Most households buy everything in one place. */
 function Shops({ suppliers }: { suppliers: Supplier[] }) {
+  const store = useStore();
   const rows = [...suppliers, ...SUPPLIER_IDEAS.filter((s) => !suppliers.some((x) => x.name === s.name))].sort((a, b) => a.name.localeCompare(b.name, "he"));
   return (
     <form method="dialog">
@@ -192,6 +362,7 @@ function FinishForm({ left, onFinish }: { left: number; onFinish: (carry: boolea
 }
 
 function AddForm({ text, setText, onAdd }: { text: string; setText: (text: string) => void; onAdd: () => void }) {
+  const store = useStore();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
@@ -210,6 +381,7 @@ function AddForm({ text, setText, onAdd }: { text: string; setText: (text: strin
 
 /** What the store has, while typing. The plain word can still be added with the button above. */
 function Found({ words, basket, close }: { words: string; basket: Basket; close: () => void }) {
+  const store = useStore();
   const [found, setFound] = useState<{ words: string; products: Product[]; count: number; asOf: string | null } | "error">();
   useEffect(() => {
     const stop = new AbortController();
@@ -269,9 +441,11 @@ function Name({ item }: { item: BasketItem }) {
   return (
     <span className="name">
       {item.name}{item.optional && <small> (אם יש)</small>}
+      {!!item.takers?.length && <span className="takers"> - {item.takers.map((t, i) => <span key={t.id}>{i > 0 && ", "}<bdi>{t.name}</bdi></span>)}</span>}
       {product && <small className="line"><bdi>{product.name}</bdi>{packs > 1 && ` × ${packs}`}</small>}
       {match === "ask" && <small className="line choose">איזה מוצר?</small>}
       {match === "none" && <small className="line">בלי מחיר</small>}
+      {item.by && !item.takers?.length && <small className="line">לבקשת <bdi>{item.by}</bdi></small>}
     </span>
   );
 }
@@ -287,6 +461,7 @@ function Amount({ item }: { item: BasketItem }) {
 }
 
 function Tick({ item }: { item: BasketItem }) {
+  const store = useStore();
   return (
     <li>
       <label className="row">
@@ -300,7 +475,8 @@ function Tick({ item }: { item: BasketItem }) {
 
 const STEP: Partial<Record<BasketItem["unit"], number>> = { kg: 0.5, l: 0.5, g: 100, ml: 100 };
 
-function Item({ item, suppliers, open, toggle }: { item: BasketItem; suppliers: Supplier[]; open: boolean; toggle: () => void }) {
+function Item({ item, suppliers, list, taken, open, toggle }: { item: BasketItem; suppliers: Supplier[]; list: Basket["list"]; taken: boolean; open: boolean; toggle: () => void }) {
+  const store = useStore();
   const step = STEP[item.unit] ?? 1;
   const change = (c: Change) => () => store.change(c);
   const now = shownQuantity(item);
@@ -323,6 +499,9 @@ function Item({ item, suppliers, open, toggle }: { item: BasketItem; suppliers: 
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M8 5.5v-2h4v2M5 5.5l.8 11.5h8.4L15 5.5M8.5 9v5M11.5 9v5" /></svg>
               להוריד מהרשימה</button>
           </div>
+          {list && list.members.length > 1 && (taken
+            ? <p className="note">כבר יש מי שמביא את זה.</p>
+            : <button className="secondary wide" onClick={change({ type: "claim", key: item.key, on: !item.takers?.some((t) => t.me) })}>{item.takers?.some((t) => t.me) ? "להוריד אותי מזה" : "אני על זה"}</button>)}
           {item.recipes && <p className="note">ל{item.recipes.join(" ול")}</p>}
           {suppliers.length > 0 && (
             <label className="where">איפה קונים?
@@ -340,6 +519,7 @@ function Item({ item, suppliers, open, toggle }: { item: BasketItem; suppliers: 
 }
 
 function Products({ item }: { item: BasketItem }) {
+  const store = useStore();
   const [found, setFound] = useState<{ products: Product[]; asOf: string | null } | "error">();
   const query = item.name;
   useEffect(() => {

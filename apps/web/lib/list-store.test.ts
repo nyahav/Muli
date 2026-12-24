@@ -3,11 +3,11 @@ import { beforeEach, test } from "node:test";
 import { type Basket, applyOp, readOps } from "@muli/core";
 import { createListStore } from "./list-store.ts";
 
-let disk: Map<string, string>, server: Basket, online: boolean, loseReply: boolean, status: number;
+let disk: Record<string, string>, server: Basket, online: boolean, loseReply: boolean, status: number;
 beforeEach(() => {
-  disk = new Map(); server = { id: "1", items: [] }; online = true; loseReply = false; status = 200;
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
-    getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) } });
+  disk = {}; server = { id: "1", items: [] }; online = true; loseReply = false; status = 200;
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: Object.setPrototypeOf(disk, {
+    getItem: (k: string) => disk[k] ?? null, setItem: (k: string, v: string) => void (disk[k] = v), removeItem: (k: string) => void delete disk[k] }) });
   globalThis.fetch = async (_url, init) => {
     if (!online) throw new TypeError("no network");
     if (status !== 200) return new Response("{}", { status });
@@ -65,4 +65,41 @@ test("server trouble keeps changes, and an ended session asks for a new link", a
   status = 401;
   await s.sync();
   assert.deepEqual([s.get().phase, s.get().waiting], ["expired", 1]);
+});
+test("each list keeps its own changes, and one they were taken off leaves the phone", async () => {
+  const urls: string[] = [], plain = globalThis.fetch;
+  globalThis.fetch = (url, init) => { urls.push(String(url)); return plain(url, init); };
+  server.lists = [{ id: "", name: "קניות שלי" }, { id: "7", name: "משרד" }];
+  const own = createListStore(), office = createListStore("7");
+  await Promise.all([own.sync(), office.sync()]);
+  assert.deepEqual(urls, ["/api/basket", "/api/basket?list=7"]);
+  online = false;
+  office.change({ type: "add", text: "כוסות" });
+  await office.sync();
+  assert.deepEqual([own.get().waiting, office.get().waiting], [0, 1]);
+  online = true; status = 404;
+  await office.sync();
+  assert.equal(office.get().phase, "gone");
+  assert.deepEqual(Object.keys(disk), ["muli-list"]);
+  status = 200;
+  await office.sync();
+  assert.equal(office.get().phase, "ready"); // they were invited again
+  delete server.lists;
+  await own.sync();
+  assert.deepEqual(Object.keys(disk), ["muli-list"]);
+});
+test("someone else's link clears every list on the phone, and keeps the address", async () => {
+  const old = JSON.stringify({ owner: "a", basket: server, pending: [] });
+  disk["muli-list"] = old; disk["muli-list-7"] = old;
+  server.lists = [{ id: "", name: "קניות שלי" }, { id: "8", name: "חג" }];
+  const plain = globalThis.fetch, shown: string[] = [], nothing = () => {};
+  globalThis.fetch = async (url, init) => (url === "/api/session" ? Response.json({ owner: "b" }) : plain(url, init));
+  Object.assign(globalThis, { addEventListener: nothing, removeEventListener: nothing, document: { visibilityState: "visible", addEventListener: nothing, removeEventListener: nothing },
+    location: { hash: `#${"x".repeat(22)}`, pathname: "/l", search: "?list=8" }, history: { replaceState: (_: unknown, __: string, url: string) => shown.push(url) } });
+  const s = createListStore("8"), stop = s.start();
+  await s.sync();
+  stop();
+  assert.deepEqual(Object.keys(disk).sort(), ["muli-list", "muli-list-8"]);
+  assert.equal(JSON.parse(disk["muli-list"]!).owner, "b");
+  assert.deepEqual(shown, ["/l?list=8"]);
 });

@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
         const tapped = message.type === "button";
         // "typing…" shows while a text waits. Only cosmetic, so a failure never stops the answer.
         const read = markRead(message.id, !tapped).catch((e) => console.error("Read receipt failed:", e instanceof Error ? e.message : e));
-        const reply = await answer(saved, tapped);
+        const reply = await answer(saved, message);
         if (!tapped) await read; // "typing…" must not arrive after the answer
         if (reply) await sendReply(message.from, reply);
         await read;

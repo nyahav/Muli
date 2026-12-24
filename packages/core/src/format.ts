@@ -1,7 +1,7 @@
 import { DEPARTMENTS, OTHER } from "./catalog.ts";
 import type { Unit } from "./parse.ts";
 
-export interface ListItem { name: string; department: string; quantity: number; unit: Unit; optional: boolean; supplier?: string }
+export interface ListItem { name: string; department: string; quantity: number; unit: Unit; optional: boolean; supplier?: string; /** Who signed up to bring it. */ takers?: { name: string }[] }
 
 const UNIT_NAMES: Record<Exclude<Unit, "unit" | "piece">, [string, string]> = {
   kg: ['ק"ג', 'ק"ג'], g: ["גרם", "גרם"], l: ["ליטר", "ליטר"], ml: ['מ"ל', 'מ"ל'],
@@ -28,7 +28,7 @@ export function formatAmount({ quantity, unit }: Pick<ListItem, "quantity" | "un
 /** No bullet: WhatsApp turns it into an indented list, which pushes Hebrew away from the right edge. */
 export function formatItem(i: ListItem): string {
   const amount = formatAmount(i);
-  return `${i.name}${amount && (i.unit === "unit" || i.unit === "piece" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}`;
+  return `${i.name}${amount && (i.unit === "unit" || i.unit === "piece" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}${i.takers?.length ? ` - ${i.takers.map((t) => t.name).join(", ")}` : ""}`;
 }
 
 /** So each part of the list is easy to spot in a chat. */

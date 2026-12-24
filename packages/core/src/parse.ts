@@ -82,7 +82,7 @@ function withoutThe(item: ParsedItem): ParsedItem {
   return findExact(bare) || findDepartment(bare) ? toItem(bare, item.raw) : item;
 }
 
-const NOT_GROCERIES = /^(?:כלום|שום דבר|לא יודעת?|(?:מה|איזה|איזו|אילו|איך|למה|מתי|איפה|האם|אפשר|תגיד|תגידי) .+)$/;
+const NOT_GROCERIES = /^(?:כן|לא|כלום|שום דבר|לא יודעת?|(?:מה|איזה|איזו|אילו|איך|למה|מתי|איפה|האם|אפשר|תגיד|תגידי) .+)$/;
 
 /** Items to add. Questions and small talk stay off the list. */
 export const parseNew = (text: string): ParsedItem[] => parseItems(text).filter((i) => !NOT_GROCERIES.test(normalize(i.raw)));

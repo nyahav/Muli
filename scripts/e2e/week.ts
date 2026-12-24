@@ -1,0 +1,54 @@
+// The weekly plan in chat and on its page.
+import type { Kit } from "./kit.ts";
+
+export default async function week({ check, person, site }: Kit): Promise<void> {
+  const me = await person();
+  const { cookie } = await me.openPage();
+  const send = (path: string, body: object) => me.post(path, body);
+  let r: string[];
+  await me.send("סל חדש", "עגבניות 3");
+  r = await me.send("תכנון שבועי");
+  const lines = (t: string) => t.split("\n").filter((l) => /^(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת) /.test(l));
+  check("suggests four dinners", lines(r[0]!).length === 4 && r[0]!.includes("₪") && me.ids.length === 3, r);
+  const before = lines(r[0]!);
+  r = await me.send(me.ids[1]!);
+  check("suggests something else", lines(r[0]!).length === 4 && lines(r[0]!).every((l) => !before.includes(l)), [before, r]);
+  r = await me.send("ראשון שקשוקה, שלישי שקשוקה, שישי חמין ל-4");
+  check("own choices win", lines(r[0]!).filter((l) => l.includes("שקשוקה ל-4")).length === 2 && r[0]!.includes("חמין ל-4"), r);
+  r = await me.send("תחליף את שישי");
+  check("swaps one day", !r[0]!.includes("חמין") && lines(r[0]!).filter((l) => l.includes("שקשוקה")).length === 2, r);
+  await me.send("בלי שישי");
+  r = await me.send("בלי רביעי");
+  check("clears days", lines(r[0]!).length === 2, r);
+  r = await me.send("יש בצל");
+  check("home applies to the week", /יש בבית:.*בצל/.test(r[0]!), r);
+  r = await me.send("כן");
+  check("the same dish twice is added up", r[0]!.includes("ל-2 ארוחות") && r[0]!.includes("עגבניות × 19") && r[0]!.includes("ביצים × 16") && !/^בצל/m.test(r[0]!), r);
+  r = await me.send("תוכנית שבועית");
+  check("a listed plan isn't added again", r[0]!.includes("כבר נוספו לרשימה") && me.link.includes("/week#") && !me.ids.length, r);
+  r = await me.send("בלי שלישי");
+  check("dropping a day tells the list", r[0]!.includes("הורדתי מהרשימה את המצרכים לשקשוקה"), r);
+  r = await me.send("הרשימה");
+  check("only that day came off", r[0]!.includes("עגבניות × 11") && r[0]!.includes("ביצים × 8"), r);
+  r = await me.send("חלב");
+  check("groceries still work during a plan", r[0]!.includes("חלב"), r);
+  const api = async (body: object) => { const x = await send("/api/week", body); return [x.status, await x.json()]; };
+  const [, w0] = await api({ type: "fill" });
+  check("week page fills to four", w0.days.length === 7 && w0.days.filter((d: { dish: unknown }) => d.dish).length === 4 && w0.total.total > 0, w0);
+  type W = { date: string; suggested: boolean; dish: { recipe: { name: string } } | null };
+  const taken = w0.days.find((d: W) => d.suggested) as W, empty = w0.days.find((d: W) => !d.dish) as W;
+  const [, wd] = await api({ type: "set", date: empty.date, name: taken.dish!.recipe.name });
+  check("choosing a suggested dish moves it, not doubles it", wd.days.filter((d: W) => d.dish?.recipe.name === taken.dish!.recipe.name).length === 1 && !!wd.days.find((d: W) => d.date === taken.date).dish, wd);
+  await api({ type: "clear", date: empty.date });
+  const free = w0.days.find((d: { dish: unknown }) => !d.dish).date;
+  const [, w1] = await api({ type: "set", date: free, name: "לזניה" });
+  check("week page sets a day", w1.days.find((d: { date: string }) => d.date === free).dish.recipe.name === "לזניה", w1);
+  const [, w2] = await api({ type: "servings", date: free, servings: 7 });
+  check("week page changes servings", w2.days.find((d: { date: string }) => d.date === free).dish.servings === 7, w2);
+  const [, w3] = await api({ type: "list" });
+  check("week page lists the rest", w3.days.every((d: { dish: unknown; listed: boolean }) => !d.dish || d.listed) && !w3.total, w3);
+  await api({ type: "set", date: w3.days[0].date, name: "קארי עוף" });
+  r = await me.send(w3.days[0].date === new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" }) ? "מה אוכלים היום?" : "מה אוכלים מחר?");
+  check("what's for dinner", r[0]!.includes("*קארי עוף ל-") && r[0]!.includes("חלב קוקוס") && !me.ids.length, r);
+  check("week page refuses nonsense", (await api({ type: "set", date: "2020-01-01", name: "לזניה" }))[0] === 400 && (await api({ type: "set", date: free, name: "סופלה" }))[0] === 400);
+}

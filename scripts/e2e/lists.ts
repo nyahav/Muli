@@ -1,0 +1,104 @@
+// Several lists for one person: which list, privacy between them, and who may do what.
+import type { Kit, Person } from "./kit.ts";
+
+export default async function lists({ check, people, site }: Kit): Promise<void> {
+  const [dana, yoav, noa] = await people("דנה *כהן*", "יואב", "נועה");
+  const has = (keys: string[], ...wanted: string[]) => wanted.every((k) => keys.includes(k));
+  const OFFICE = "חג במשרד", GAN = "יום הולדת בגן";
+  await Promise.all([dana.say("חלב, לחם"), yoav.say("קמח, סוכר"), noa.say("תה")]);
+  await Promise.all([dana, yoav, noa].map((x) => x.openPage()));
+  check("with one list there is no trace of others", !("lists" in (await dana.page()).basket) && !("list" in (await dana.page()).basket) && (await dana.row()).name === null);
+  check("only the private one to show", (await dana.say("הרשימות שלי")).includes("קניות שלי (פרטית, 2 פריטים)") && dana.rows.map((x) => x.id).join() === "list:open:0,list:new:0", dana.rows);
+  let r = await dana.say(`רשימה חדשה: ${OFFICE}\nכוסות, צלחות`);
+  check("asks how many may bring the same thing", r.includes(`פתחתי את ״${OFFICE}״`) && r.includes("לאותו מוצר?") && dana.buttons.length === 3, r);
+  r = await dana.tap("אדם אחד");
+  const office = dana.listId;
+  check("a new list, with its first things", r.includes("אדם אחד על כל מוצר") && r.includes(`2 פריטים ב״${OFFICE}״`) && !r.includes("חלב") && office !== "", [r, dana.link]);
+  let p = await dana.page();
+  check("the private list isn't touched", p.keys.join() === "חלב,לחם" && !p.basket.list && p.basket.lists.length === 2, p.basket);
+  p = await dana.page(office);
+  check("the new list has its own page", p.keys.length === 2 && p.item("חלב") === undefined && p.basket.list.mine && p.basket.list.name === OFFICE, p.basket);
+  check("two lists can't share a name", (await dana.say(`רשימה חדשה: ${OFFICE}`)).includes("כבר יש לכם") && (await dana.say("רשימה חדשה: קניות שלי")).includes("כבר יש לכם"));
+  await yoav.join(dana, OFFICE);
+  await dana.say("תודה"); // hears that they joined
+  // ---------- Which list ----------
+  r = await yoav.say("מפיות");
+  check("plain groceries are always private", r.includes("ב״קניות שלי״") && (await yoav.page()).keys.includes("מפיות") && !(await yoav.page(office)).keys.includes("מפיות"), r);
+  r = await yoav.say("למשרד: קולה 2");
+  check("a name in front sends it there", r.includes(`ב״${OFFICE}״`) && (await yoav.page(office)).item("קולה")?.quantity === 2 && !(await yoav.page()).keys.includes("קולה"), r);
+  r = await dana.say("תודה");
+  check("the others hear with the next answer", r.includes(`חדש ב״${OFFICE}״`) && r.includes("קולה (יואב)") && !r.includes("מפיות") && !(await dana.say("תודה")).includes("קולה"), r);
+  r = await yoav.say("לרשימת השכנים: זיתים");
+  check("an unknown list adds nothing", r.includes("לא מצאתי רשימה") && !(await yoav.page()).keys.includes("זיתים") && !(await yoav.page(office)).keys.includes("זיתים"), r);
+  await dana.say(`רשימה חדשה: ${GAN}`);
+  await dana.say("בלי הגבלה");
+  const gan = dana.listId;
+  await dana.say("רשימה חדשה: חג אצל ההורים");
+  await dana.say("כן");
+  const parents = dana.listId;
+  r = await dana.say("לחג: יין");
+  check("a name that fits two lists asks which", r.includes("מתאים לכמה רשימות") && !(await dana.page(office)).keys.includes("יין") && !(await dana.page(parents)).keys.includes("יין") && !(await dana.page()).keys.includes("יין"), r);
+  await noa.say(await dana.invite(GAN));
+  await noa.tap("להצטרף");
+  await dana.say("לגן: בלונים");
+  r = await dana.say("הרשימות שלי");
+  check("all of them in one menu", dana.rows.length === 5 && r.includes(`${GAN} (2 אנשים, בניהול שלכם, פריט אחד)`), [r, dana.rows]);
+  r = await dana.say(dana.rows.find((x) => x.title === GAN)!.id);
+  check("a tap opens a list", r.includes("בלונים") && !r.includes("כוסות") && dana.listId === gan, r);
+  // ---------- Nobody sees what isn't theirs ----------
+  const inside = (await dana.page(gan)).basket;
+  p = await yoav.page(gan);
+  const written = await yoav.page(gan, [{ basketId: inside.id, type: "add", text: "פלישה" }]);
+  check("one list's member can't open another", p.status === 404 && written.status === 404 && !(await dana.page(gan)).keys.includes("פלישה") && (await noa.page(office)).status === 404);
+  const own = (await dana.page()).basket.id;
+  await yoav.page("", [{ basketId: own, type: "add", text: "פלישה" }]);
+  await yoav.page(office, [{ basketId: own, type: "add", text: "פלישה" }]);
+  check("or write to someone's private list", !(await dana.page()).keys.includes("פלישה") && !(await yoav.page(office)).keys.includes("פלישה"));
+  check("or change it from the page", (await yoav.change({ type: "rename", list: gan, name: "שלי" })).status === 404 && (await yoav.change({ type: "delete", list: gan })).status === 404);
+  check("a tap from someone else's menu does nothing", (await yoav.say(`list:who:${gan}`)).includes("לא פתוחה אצלכם"));
+  r = await yoav.say(`מי ב${OFFICE}`);
+  check("names, and nothing about other lists", r.includes("2 מתוך 25") && r.includes("דנה כהן (ניהול)") && r.includes("יואב (אתם)") && !r.includes("נועה") && !yoav.rows.length, r);
+  // ---------- Together ----------
+  const basket = (await dana.page(office)).basket.id;
+  await Promise.all([dana.say("למשרד: אורז"), yoav.say("למשרד: מלח"), dana.page(office, [{ basketId: basket, type: "add", text: "פלפל" }]), yoav.page(office, [{ basketId: basket, type: "check", key: "כוסות", checked: true }])]);
+  const [d, y] = await Promise.all([dana.page(office), yoav.page(office)]);
+  check("everyone writes at once and nothing is lost", has(d.keys, "אורז", "מלח", "פלפלים") && d.keys.join() === y.keys.join() && y.item("כוסות")?.checked, d.keys);
+  check("the page says who asked, except for your own", d.item("מלח")?.by === "יואב" && !d.item("אורז")?.by && y.item("אורז")?.by === "דנה כהן" && y.item("פלפלים")?.by === "דנה כהן" && !y.item("מלח")?.by, [d.basket, y.basket]);
+  r = await dana.say("שקשוקה ל-2");
+  const danas = dana.buttons[0]!.id;
+  r = await yoav.say("כן");
+  check("one person's yes doesn't answer another's question", !r.includes("הוספתי") && !(await yoav.page()).keys.includes("ביצים"), r);
+  check("nor does a tap", (await yoav.say(danas)).includes("כבר לא בתוקף"));
+  await yoav.say("למשרד: שקשוקה ל-2");
+  r = await yoav.say("כן");
+  check("a dish for a shared list goes there", (await dana.page(office)).keys.includes("ביצים") && !(await yoav.page()).keys.includes("ביצים") && !(await dana.page()).keys.includes("ביצים"), r);
+  check("each question goes to its own list", (await dana.say("כן")).includes("הוספתי את המצרכים לשקשוקה") && (await dana.page()).keys.includes("ביצים"));
+  await yoav.say("עוגת הסוד של יואב\nל-6 מנות\nמצרכים:\n2 כוסות קמח\n200 גרם חמאה\nאופן ההכנה:\nמערבבים ואופים");
+  await yoav.say("כן");
+  check("recipes stay personal", (await yoav.recipes()).includes("עוגת הסוד של יואב") && !(await dana.recipes()).includes("עוגת הסוד של יואב") && (await dana.say("עוגת הסוד של יואב")).includes("עוגת הסוד") && !dana.replies.at(-1)!.includes("חמאה"), dana.replies.at(-1));
+  const week = async (x: Person, body?: object) => (await fetch(`${site}/api/week`, { headers: { cookie: x.cookie, "content-type": "application/json" }, ...(body && { method: "POST", body: JSON.stringify(body) }) })).json();
+  await week(yoav, { type: "set", date: (await week(yoav)).days[2].date, name: "לזניה" });
+  const plan = async (x: Person) => (await week(x)).days.filter((w: any) => w.dish).map((w: any) => w.dish.recipe.name) as string[];
+  check("so does the week", (await yoav.say("למשרד: תכנון שבועי")).includes("התפריט השבועי אישי") && (await plan(yoav)).includes("לזניה") && !(await plan(dana)).includes("לזניה"));
+  await Promise.all([yoav.say("לא"), dana.say("לא")]);
+  // ---------- Only the manager ----------
+  r = await yoav.say("למשרד: סל חדש");
+  check("only the manager closes a shared basket", r.includes("רק מי שמנהל") && r.includes("דנה כהן") && !yoav.buttons.length, r);
+  await yoav.page(office, [{ basketId: basket, type: "finish", carry: false }]);
+  check("also on the page", (await dana.page(office)).basket.id === basket);
+  const danaId = (await dana.row()).id;
+  const tries = await Promise.all([{ type: "rename", name: "אחר" }, { type: "delete" }, { type: "remove", user: danaId }].map((b) => yoav.change({ ...b, list: office })));
+  check("or renames, deletes and removes", tries.every((x) => x.status === 403) && (await yoav.say(`למחוק את רשימת ${OFFICE}`)).includes("רק מי שמנהל") && (await yoav.say("להסיר את דנה")).includes("רק מי שמנהל"), tries);
+  r = await dana.say("למשרד: סל חדש");
+  check("closing asks first", r.includes("לסגור את הסל של") && dana.buttons.length === 3 && (await dana.page(office)).basket.id === basket, r);
+  r = await dana.tap("לשמור לסל הבא");
+  p = await dana.page(office);
+  check("and keeps what wasn't bought", r.includes("נסגר") && p.basket.id !== basket && has(p.keys, "קולה", "אורז") && !p.keys.includes("כוסות") && has((await dana.page()).keys, "חלב"), [r, p.keys]);
+  p = await yoav.page(office, [{ basketId: basket, type: "add", text: "קרח" }, { basketId: basket, type: "remove", key: "קולה" }]);
+  check("something added without reception isn't lost with the old basket", has(p.keys, "קרח", "קולה"), p.keys);
+  check("the others are told", (await yoav.say("תודה")).includes(`הסל של ״${OFFICE}״ נסגר`));
+  await dana.say(`${OFFICE}: לשנות שם לפורים במשרד`);
+  r = await yoav.say("תודה");
+  check("renamed for everyone", r.includes("נקראת עכשיו ״פורים במשרד״") && (await yoav.page(office)).basket.list.name === "פורים במשרד", r);
+  check("and back, from the page", (await dana.change({ type: "rename", list: office, name: GAN })).error === "taken" && (await dana.change({ type: "rename", list: office, name: OFFICE })).status === 200 && (await yoav.page()).basket.lists[1].name === OFFICE);
+}

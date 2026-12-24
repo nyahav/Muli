@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { cleanName } from "./lists.ts";
 import type { Reply } from "./muli.ts";
 
-export interface Inbound { id: string; from: string; type: string; text?: string }
+/** "name" is from their WhatsApp profile. "muli" is the number they wrote to, for invitation links. */
+export interface Inbound { id: string; from: string; type: string; text?: string; name?: string; muli?: string }
 
 /** True only when Meta signed exactly these bytes with our app secret. */
 export function isSigned(body: string, header: string | null, secret: string | undefined): boolean {
@@ -16,17 +18,24 @@ export function readInbound(payload: any, phoneNumberId: string | undefined): In
   for (const entry of payload?.entry ?? [])
     for (const { value } of entry?.changes ?? []) {
       if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
+      const muli = String(value.metadata.display_phone_number ?? "").replace(/\D/g, "");
       for (const m of value?.messages ?? [])
         if (m?.id && m?.from) {
           const tapped = m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id;
-          out.push({ id: m.id, from: m.from, type: tapped ? "button" : (m.type ?? "unknown"), text: tapped ?? m.text?.body });
+          const name = cleanName(value.contacts?.find((c: any) => c?.wa_id === m.from)?.profile?.name);
+          out.push({ id: m.id, from: m.from, type: tapped ? "button" : (m.type ?? "unknown"), text: tapped ?? m.text?.body, ...(name && { name }), ...(muli && { muli }) });
         }
     }
   return out;
 }
 
 /** Sends the text with a menu, answer buttons or a button to a page, or with a plain link when a button can't be used. */
-export async function sendReply(to: string, { text, link, buttons, menu }: Reply): Promise<void> {
+export async function sendReply(to: string, reply: Reply): Promise<void> {
+  await sendAnswer(to, reply);
+  if (reply.forward) await send(to, { type: "text", text: { body: reply.forward } });
+}
+
+async function sendAnswer(to: string, { text, link, buttons, menu }: Reply): Promise<void> {
   if ((link || buttons?.length || menu) && text.length <= 1024) { // WhatsApp's limit for text above a button
     const interactive = buttons?.length
       ? { type: "button", body: { text }, action: { buttons: buttons.map((reply) => ({ type: "reply", reply })) } }

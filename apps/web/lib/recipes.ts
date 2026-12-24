@@ -3,7 +3,7 @@ import {
   type Dish, type Need, type Recipe, type RecipeRequest, type Total, addNeed, basketTotal, combine, dishKey, factorOf, findDepartment, OTHER, planDish, shoppingFor, toBuy,
 } from "@muli/core";
 import type pg from "pg";
-import { activeBasketId, matcher, places } from "./basket.ts";
+import { AGAIN, activeBasketId, matcher, places } from "./basket.ts";
 import { pool } from "./db.ts";
 
 const MAX_RECIPES = 200;
@@ -35,12 +35,12 @@ export async function usualServings(db: pg.PoolClient, accountId: string): Promi
 }
 
 /** Puts a dish in the basket and saves its recipe. Adding it again replaces the earlier amounts. */
-export async function addDish(db: pg.PoolClient, accountId: string, dish: Dish, planDay: string | null = null): Promise<number> {
-  const basket = await activeBasketId(db, accountId);
+export async function addDish(db: pg.PoolClient, accountId: string, dish: Dish, planDay: string | null = null, list?: { id: string }): Promise<number> {
+  const basket = await activeBasketId(db, accountId, list);
   // The weekly plan may hold the same dish on two days, so there the day decides.
   if (planDay) await takeOffDay(db, accountId, planDay);
   else {
-    for (const r of await basketRecipes(db, basket)) if (!r.day && dishKey(r.name) === dishKey(dish.recipe.name)) await takeOff(db, accountId, r.id);
+    for (const r of await basketRecipes(db, basket)) if (!r.day && dishKey(r.name) === dishKey(dish.recipe.name)) await takeOff(db, accountId, r.id, list);
     await saveRecipe(db, accountId, dish.recipe);
   }
   const parts: Part[] = [];
@@ -56,7 +56,7 @@ export async function addDish(db: pg.PoolClient, accountId: string, dish: Dish, 
     } else {
       // What is already in the cart was for something else, so only the new amount is missing.
       const sum = old.checked_at ? need : addNeed({ name: i.name, quantity: old.quantity, unit: old.unit }, need);
-      await db.query("update basket_items set quantity = $3, unit = $4, checked_at = null, optional = optional and $5 where basket_id = $1 and item_key = $2",
+      await db.query(`update basket_items set quantity = $3, unit = $4, checked_at = null, optional = optional and $5${old.checked_at ? AGAIN : ""} where basket_id = $1 and item_key = $2`,
         [basket, i.key, sum.quantity, sum.unit, i.optional]);
     }
   }
@@ -69,8 +69,8 @@ const basketRecipes = async (db: pg.PoolClient, basketId: string): Promise<InBas
   (await db.query("select id, name, servings, parts, to_char(plan_day, 'YYYY-MM-DD') as day from basket_recipes where basket_id = $1 order by id", [basketId])).rows;
 
 /** Takes one recipe off the list, and only its share of each item. */
-export async function takeOff(db: pg.PoolClient, accountId: string, id: string): Promise<string | undefined> {
-  const basket = await activeBasketId(db, accountId);
+export async function takeOff(db: pg.PoolClient, accountId: string, id: string, list?: { id: string }): Promise<string | undefined> {
+  const basket = await activeBasketId(db, accountId, list);
   const all = await basketRecipes(db, basket);
   const recipe = all.find((r) => r.id === id);
   if (!recipe) return undefined;
@@ -96,10 +96,10 @@ export async function takeOffDay(db: pg.PoolClient, accountId: string, day: stri
   if (found) await takeOff(db, accountId, found.id);
 }
 
-export async function takeOffByName(db: pg.PoolClient, accountId: string, name: string): Promise<string | undefined> {
+export async function takeOffByName(db: pg.PoolClient, accountId: string, name: string, list?: { id: string }): Promise<string | undefined> {
   const keys = [name, name.replace(/^ה(?=\S{3})/, "")].map(dishKey);
-  const found = (await basketRecipes(db, await activeBasketId(db, accountId))).filter((r) => keys.includes(dishKey(r.name)));
-  for (const r of found) await takeOff(db, accountId, r.id);
+  const found = (await basketRecipes(db, await activeBasketId(db, accountId, list))).filter((r) => keys.includes(dishKey(r.name)));
+  for (const r of found) await takeOff(db, accountId, r.id, list);
   return found[0]?.name;
 }
 
@@ -115,18 +115,29 @@ export async function dishCost(db: pg.PoolClient, accountId: string, dishes: Dis
 
 // ---------- The conversation in WhatsApp ----------
 
-/** The one open question. For a week, the dishes are kept in the plan itself. */
-export interface Draft { code: string; dishes: Dish[]; kind: "recipe" | "week" }
-
-export async function readDraft(db: pg.PoolClient, accountId: string): Promise<Draft | undefined> {
-  return (await db.query("select code, dishes, kind from recipe_drafts where account_id = $1 and created_at > now() - interval '1 day'", [accountId])).rows[0];
+/** The one open question. For a week, the dishes are kept in the plan itself. Questions about lists keep an id there instead. */
+export interface Draft {
+  code: string; dishes: Dish[]; kind: "recipe" | "week" | "join" | "leave" | "delete" | "finish" | "remove" | "limit";
+  /** The shared list it is about. Missing for the private one. */
+  list?: { id: string; name: string };
 }
-export async function writeDraft(db: pg.PoolClient, accountId: string, dishes: Dish[], kind: Draft["kind"] = "recipe"): Promise<Draft> {
+
+/** A question about a list they are no longer on doesn't count. */
+export async function readDraft(db: pg.PoolClient, accountId: string): Promise<Draft | undefined> {
+  const d = (await db.query(
+    `select d.code, d.dishes, d.kind, d.list_id, l.name from recipe_drafts d
+     left join lists l on l.id = d.list_id and exists (select 1 from list_members m join users u on u.id = m.user_id where m.list_id = l.id and u.account_id = d.account_id)
+     where d.account_id = $1 and d.created_at > now() - interval '1 day'`, [accountId])).rows[0];
+  if (!d || (d.list_id && !d.name)) return undefined;
+  return { code: d.code, dishes: d.dishes, kind: d.kind, ...(d.list_id && { list: { id: d.list_id, name: d.name } }) };
+}
+export async function writeDraft<T = Dish[]>(db: pg.PoolClient, accountId: string, dishes: T, kind: Draft["kind"] = "recipe", list?: Draft["list"]): Promise<Omit<Draft, "dishes"> & { dishes: T }> {
   const code = randomBytes(6).toString("hex");
   await db.query(
-    `insert into recipe_drafts (account_id, code, dishes, kind) values ($1,$2,$3,$4)
-     on conflict (account_id) do update set code = excluded.code, dishes = excluded.dishes, kind = excluded.kind, created_at = now()`, [accountId, code, JSON.stringify(dishes), kind]);
-  return { code, dishes, kind };
+    `insert into recipe_drafts (account_id, code, dishes, kind, list_id) values ($1,$2,$3,$4,$5)
+     on conflict (account_id) do update set code = excluded.code, dishes = excluded.dishes, kind = excluded.kind, list_id = excluded.list_id, created_at = now()`,
+    [accountId, code, JSON.stringify(dishes), kind, list?.id ?? null]);
+  return { code, dishes, kind, ...(list && { list: { id: list.id, name: list.name } }) };
 }
 export const dropDraft = (db: pg.PoolClient, accountId: string) => db.query("delete from recipe_drafts where account_id = $1", [accountId]);
 
