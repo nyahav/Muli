@@ -1,7 +1,20 @@
+/* "link" is the brand colour as text and borders. On the dark shelf it has to be lighter. */
 :root {
-  --brand: #0a5cff; --deal: #b6f000; --ink: #111; --ink-soft: #5b6472;
+  --brand: #0a5cff; --link: #0a5cff; --deal: #b6f000; --deal-edge: #111; --ink: #111; --ink-soft: #5b6472;
   --shelf: #f3f6fa; --surface: #fff; --line: #d5dce6; --danger: #c62828;
   color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --link: #8ab4ff; --ink: #f3f6fa; --ink-soft: #a9b4c2;
+    --shelf: #0f1318; --surface: #1b2129; --line: #36404d; --danger: #ff8a80; --deal-edge: #b6f000;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --link: #8ab4ff; --ink: #f3f6fa; --ink-soft: #a9b4c2;
+  --shelf: #0f1318; --surface: #1b2129; --line: #36404d; --danger: #ff8a80; --deal-edge: #b6f000;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--shelf); color: var(--ink); font: 400 1.0625rem/1.5 var(--font-text), sans-serif; -webkit-text-size-adjust: 100%; }
@@ -11,13 +24,13 @@ small { font-size: 0.9375rem; color: var(--ink-soft); }
 button, input { font: inherit; color: inherit; }
 button { min-height: 48px; padding: 0 16px; border: 0; border-radius: 4px; background: none; font-weight: 600; cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: 0.4; cursor: default; }
-:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 .primary { background: var(--brand); color: #fff; font-size: 1.1875rem; }
 .primary:focus-visible { outline-color: var(--ink); }
-.secondary { background: var(--surface); color: var(--brand); border: 2px solid var(--brand); }
-.quiet { color: var(--brand); }
+.secondary { background: var(--surface); color: var(--link); border: 2px solid var(--link); }
+.quiet { color: var(--link); }
 
-.logo { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--brand); font: 700 2rem/1 var(--font-display), sans-serif; }
+.logo { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--link); font: 700 2rem/1 var(--font-display), sans-serif; }
 .logo svg { width: 59px; height: 48px; }
 .notice .logo { flex-direction: column; font-size: 3rem; }
 .notice .logo svg { width: 148px; height: 120px; }
@@ -33,7 +46,7 @@ header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-colu
 header h1 { text-align: center; }
 header > :first-child { justify-self: start; }
 header > :nth-child(3) { justify-self: end; }
-.back { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 12px; border: 2px solid var(--brand); border-radius: 4px; background: var(--surface); color: var(--brand); font-weight: 600; text-decoration: none; }
+.back { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 12px; border: 2px solid var(--link); border-radius: 4px; background: var(--surface); color: var(--link); font-weight: 600; text-decoration: none; }
 .back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .sum { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
 .status:not(:empty) { margin-bottom: 12px; padding: 10px 12px; border-inline-start: 4px solid var(--ink); background: var(--surface); }
@@ -44,7 +57,7 @@ header > :nth-child(3) { justify-self: end; }
 textarea { display: block; width: 100%; padding: 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 textarea::placeholder { color: var(--ink-soft); opacity: 1; }
 .cooks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-.cook { display: grid; min-height: 48px; padding: 9px 12px; border-radius: 4px; background: var(--surface); color: var(--brand); text-decoration: none; }
+.cook { display: grid; min-height: 48px; padding: 9px 12px; border-radius: 4px; background: var(--surface); color: var(--link); text-decoration: none; }
 .link { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: none; }
 .primary.link { justify-content: center; border-radius: 4px; }
 footer .primary.link { display: flex; }
@@ -58,7 +71,7 @@ select { width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(-
 .chips button { flex-shrink: 0; border: 2px solid var(--line); background: var(--surface); }
 .chips button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: #fff; }
 .chips [aria-pressed="true"] small { color: inherit; }
-.takers { color: var(--brand); }
+.takers { color: var(--link); }
 dialog .where { margin-top: 0; }
 .lists { margin-top: 0; margin-bottom: 8px; }
 .field { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); }
@@ -117,7 +130,7 @@ section > ul > li { background: var(--surface); border-radius: 4px; margin-botto
 .left-out strong { color: var(--ink); }
 .line { display: block; font-weight: 400; }
 .amount { text-align: end; }
-.choose { color: var(--brand); font-weight: 700; }
+.choose { color: var(--link); font-weight: 700; }
 .prices { border: 0; padding: 0; margin-top: 16px; min-width: 0; }
 .prices legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
 .prices label { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 0; cursor: pointer; }
@@ -126,8 +139,25 @@ section > ul > li { background: var(--surface); border-radius: 4px; margin-botto
 .tag { flex-shrink: 0; min-width: 76px; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 4px; text-align: center; font: 700 2rem/1 var(--font-display), sans-serif; }
 .tag sup { margin-inline-start: 2px; font-size: 0.55em; vertical-align: 0.6em; line-height: 0; }
 .shekel { margin-inline-start: 3px; font-size: 0.7em; }
-.deal { background: var(--deal); }
+.deal { background: var(--deal); border-color: var(--deal-edge); color: #111; }
 .note { margin-top: 10px; font-size: 0.9375rem; color: var(--ink-soft); }
+.note a { color: var(--link); font-weight: 600; }
+
+.shop { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: -4px 0 4px; color: var(--link); font-weight: 600; text-decoration: none; }
+.shop span { flex: 1; min-width: 0; color: var(--ink-soft); font-weight: 400; }
+.shop svg { flex-shrink: 0; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.chosen { display: grid; gap: 4px; padding: 16px; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); }
+.chosen strong { font: 700 2.25rem/1 var(--font-display), sans-serif; }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.pick input { flex-shrink: 0; width: 24px; height: 24px; margin: 0; accent-color: var(--link); }
+fieldset.picks { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.picks > label { background: var(--surface); border-radius: 4px; margin-bottom: 6px; }
+.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.looks > label { flex-direction: column; justify-content: center; gap: 8px; margin: 0; padding: 14px 6px; border: 2px solid var(--line); text-align: center; }
+.looks > label:has(:checked) { border-color: var(--link); }
+.swatch { width: 100%; max-width: 72px; height: 44px; border: 2px solid var(--ink-soft); border-radius: 4px; background: linear-gradient(90deg, #111 0 2px, transparent 2px 5px, #111 5px 6px, transparent 6px 10px, #111 10px 14px, transparent 14px) 8px 10px / 14px 12px no-repeat, #f3f6fa; }
+.swatch.night { background: linear-gradient(90deg, #f3f6fa 0 2px, transparent 2px 5px, #f3f6fa 5px 6px, transparent 6px 10px, #f3f6fa 10px 14px, transparent 14px) 8px 10px / 14px 12px no-repeat, #0f1318; }
+.swatch.both { background: linear-gradient(115deg, #f3f6fa 50%, #0f1318 50%); }
 
 footer { position: fixed; inset: auto 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--shelf); border-top: 1px solid var(--line); }
 footer .primary { display: block; width: 100%; max-width: 38rem; min-height: 56px; margin: auto; }

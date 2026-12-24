@@ -19,7 +19,7 @@ export type Parsed =
   | { intent: "remove"; items: ParsedItem[] }
   | { intent: "price"; query: string }
   | { intent: "deals"; query?: string }
-  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" };
+  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" | "settings" };
 
 const UNITS: [Unit, string][] = [
   ["kg", "קילו קג קילוגרם קילוגרמים"],
@@ -42,6 +42,7 @@ const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price" | 
   [/^כמה (זה )?(יוצא|יצא|ייצא|יעלה|עולה|עולים|הסל|הרשימה)( לי| לנו)?( (הסל|הרשימה|הכל|הכול|הקניות|הקנייה|יוצא|יוצאת|עולה))?( שלי)?$/, "total"],
   [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
   [/^(תודה( רבה)?|תודה (מלי|מולי)|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
+  [/^(ה?הגדרות( שלי)?|settings|(להחליף|לשנות|לבחור|תחליפו?|תשנו?|החלפת|בחירת) (את )?ה?(חנות|סניף|סופר|רשת|ערכת נושא)|(איזה|איזו|באיזה|באיזו) (סופר|סניף|חנות|רשת)( אני| אנחנו)?|(מצב|מראה) (כהה|בהיר))$/, "settings"],
   [/^מחק אותי$/, "delete_me"],
   [/^כן,? למחוק$/, "confirm_delete"],
 ];
@@ -99,7 +100,7 @@ export function parseItems(text: string): ParsedItem[] {
 function splitTogether(chunk: string): string[] {
   const words = chunk.trim().split(/\s+/);
   for (let i = 1; i < words.length; i++) {
-    const rest = [words[i]!.slice(1), ...words.slice(i + 1)].join(" ");
+    const rest = [words[i]!.slice(1).replace(/^[-־–]/, ""), ...words.slice(i + 1)].join(" ");
     if (words[i]!.startsWith("ו") && !/^ו(חצי|רבע)$/.test(words[i]!) && !findDepartment(words[i]!) && isItem(rest)) {
       return [words.slice(0, i).join(" "), ...splitTogether(rest)];
     }

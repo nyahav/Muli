@@ -3,7 +3,7 @@ import { IDEAS, basketTotal, formatItem, likelyAtHome, matchProduct, planDish, s
 import { pool } from "../apps/web/lib/db.ts";
 import { HOME_BRANCH, loadShelf } from "../apps/web/lib/prices.ts";
 
-const shelf = await loadShelf(HOME_BRANCH);
+const shelf = await loadShelf(process.argv[2] ?? HOME_BRANCH);
 for (const { recipe } of IDEAS) {
   const items = shoppingFor([planDish(recipe)]);
   const t = basketTotal(items.map((i) => ({ ...i, ...matchProduct(shelf, i.name) })));

@@ -8,7 +8,8 @@ import { type SharedList, deletePerson, myLists } from "./lists.ts";
 import { recipeButton, recipeChat } from "./recipe-chat.ts";
 import { takeOffByName } from "./recipes.ts";
 import { weekButton, weekChat } from "./week-chat.ts";
-import { HOME_BRANCH, formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
+import { formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
+import { type Shop, shopOf } from "./shops.ts";
 
 /** The tappable menu. Choosing a row works exactly like writing its words. */
 const MENU: Record<string, { say: string; title: string; description: string }> = {
@@ -16,8 +17,9 @@ const MENU: Record<string, { say: string; title: string; description: string }> 
   deals: { say: "מבצעים", title: "מבצעי היום", description: "ההנחות הגדולות היום, וקישור לכולן" },
   recipes: { say: "מתכונים", title: "מתכונים", description: "רעיונות לארוחה, והמתכונים שלכם" },
   week: { say: "תוכנית שבועית", title: "התפריט השבועי", description: "ארוחות לכל השבוע, ומה צריך לקנות" },
-  total: { say: "כמה יוצא", title: "כמה יוצא הסל?", description: "המחיר ביוחננוף, לפני שיוצאים" },
+  total: { say: "כמה יוצא", title: "כמה יוצא הסל?", description: "המחיר בסופר שלכם, לפני שיוצאים" },
   lists: { say: "הרשימות שלי", title: "רשימות משותפות", description: "לבית, ליום הולדת, לחג או למשרד" },
+  settings: { say: "הגדרות", title: "הגדרות", description: "באיזה סופר קונים, ומראה בהיר או כהה" },
   help: { say: "עזרה", title: "מה עוד אפשר?", description: "כל מה שאפשר לכתוב לי" },
 };
 const menu: Reply["menu"] = { button: "לתפריט", rows: Object.entries(MENU).map(([id, { title, description }]) => ({ id: `menu:${id}`, title, description })) };
@@ -37,6 +39,7 @@ const HELP = `*מה אפשר לכתוב לי:*
 "סל חדש"
 "רשימה חדשה: חג במשרד", לרשימה עם עוד אנשים
 "הרשימות שלי"
+"הגדרות", לבחירת הסופר
 "מחק אותי"`;
 
 export interface Incoming { type: string; body: string | null; /** When it arrived. */ at?: Date }
@@ -53,7 +56,8 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
   const touch = (list: SharedList | undefined, what: { changed?: boolean; show?: boolean; total?: boolean }) => touched.set(list?.id ?? "", { ...touched.get(list?.id ?? ""), list, ...what });
   let asked: ListAnswer | undefined;
   let forward: string | undefined;
-  let deals = false, hello = false, showMenu = false;
+  let deals = false, hello = false, showMenu = false, settings = false;
+  const shop = await shopOf(db, accountId);
   /** Handles an answer about a recipe, a week or a list, and returns true when nothing is left to read. */
   const use = async (answer: ListAnswer | undefined, list?: SharedList) => {
     if (!answer) return false;
@@ -139,8 +143,8 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
         if (removed.length) touch(list, { show: true });
         break;
       }
-      case "price": parts.push(await priceReply(db, p.query)); break;
-      case "deals": parts.push(await dealsReply(db, p.query)); deals = true; break;
+      case "price": parts.push(await priceReply(db, shop, p.query)); break;
+      case "deals": parts.push(await dealsReply(db, shop, p.query)); deals = true; break;
       case "show": touch(list, { show: true }); break;
       case "total": touch(list, { total: true }); break;
       case "new":
@@ -148,6 +152,7 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
         await finishBasket(db, accountId, await activeBasketId(db, accountId), false);
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
         break;
+      case "settings": parts.push(`המחירים אצלכם הם של *${shop.name}*. בהגדרות אפשר לבחור רשת וסניף אחרים, ומראה בהיר או כהה.`); settings = true; break;
       case "help": parts.push(HELP); showMenu = true; break;
       case "hello": hello = true; break;
       case "thanks": parts.push("בכיף."); break;
@@ -183,18 +188,19 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
     parts.push(last!.text!);
     buttons = waiting;
   } else if (last?.page) link ??= await createLink(db, accountId, last.page);
+  if (settings && !waiting) link ??= await createLink(db, accountId, "settings");
   if (deals && !waiting) link ??= await createLink(db, accountId, "deals");
   if (!waiting) for (const { list, total } of shown) {
     if (!total) continue;
-    const sum = await totalReply(db, accountId, list);
+    const sum = await totalReply(db, accountId, shop, list);
     parts.push(list || many ? `״${list?.name ?? PRIVATE}״\n${sum.text}` : sum.text);
     buttons = sum.buttons ?? buttons;
     link ??= await linkTo(list);
   }
-  if (hello && !parts.length) return { text: await welcome(db, accountId, isNew), menu };
+  if (hello && !parts.length) return { text: await welcome(db, accountId, shop, isNew), menu };
   if (isNew) {
     parts.unshift(HELLO);
-    parts.push('כתבו "תפריט" כדי לראות מה עוד אני יודע.');
+    parts.push(`המחירים אצלי הם של ${shop.name}. קונים בסופר אחר? כתבו "הגדרות".\nכתבו "תפריט" כדי לראות מה עוד אני יודע.`);
   } else if (hello) parts.unshift("היי!");
   if (!parts.length) { parts.push("לא הבנתי. כתבו לי מה חסר, או בחרו מהתפריט."); showMenu = true; }
   return { text: [...new Set(parts)].join("\n\n"), link, buttons, forward, ...(!link && !buttons && (last?.menu ? { menu: last.menu } : showMenu && { menu })) };
@@ -211,15 +217,15 @@ async function waitingFor(db: pg.PoolClient, lists: SharedList[], items: ParsedI
 }
 
 /** The answer to "היי": who Muli is, and what there is to do. */
-async function welcome(db: pg.PoolClient, accountId: string, isNew: boolean): Promise<string> {
+async function welcome(db: pg.PoolClient, accountId: string, shop: Shop, isNew: boolean): Promise<string> {
   const left = (await readBasket(db, accountId)).items.filter((i) => !i.checked).length;
-  const deals = await loadDeals().then((d) => d.length, () => 0); // without prices, still say hello
+  const deals = await loadDeals(shop.id).then((d) => d.length, () => 0); // without prices, still say hello
   return [
     isNew ? "*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים. אני דואג שהבית יהיה מלא ושהקנייה תהיה פשוטה." : `*היי, איזה כיף שחזרתם!* 🛒\n${left ? `ברשימה שלכם: ${countItems(left)}.` : "הרשימה שלכם ריקה כרגע."}`,
     [
       '📝 *רשימת קניות:* כתבו מה חסר, למשל "חלב 2, ביצים ועגבניות", ואני אסדר.',
       '💰 *מחיר הסל:* "כמה יוצא", ותדעו לפני שיוצאים.',
-      `🏷️ *מבצעים:* ${deals ? `${deals.toLocaleString("en")} מבצעים היום ביוחננוף.` : "מה בהנחה היום ביוחננוף."}`,
+      `🏷️ *מבצעים:* ${deals ? `${deals.toLocaleString("en")} מבצעים היום ב${shop.name}.` : `מה בהנחה היום ב${shop.name}.`}`,
       '🍳 *מתכונים:* "שקשוקה ל-4", והמצרכים ברשימה.',
       "📅 *תפריט שבועי:* מה אוכלים השבוע, ומה לקנות.",
     ].join("\n"),
@@ -245,23 +251,23 @@ async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedIt
 }
 
 /** "כמה יוצא": the sum, what it leaves out, and one question if a product still has to be chosen. */
-async function totalReply(db: pg.PoolClient, accountId: string, list?: SharedList): Promise<{ text: string; buttons?: Reply["buttons"] }> {
+async function totalReply(db: pg.PoolClient, accountId: string, shop: Shop, list?: SharedList): Promise<{ text: string; buttons?: Reply["buttons"] }> {
   const { id, items } = await readBasket(db, accountId, list);
   if (items.length && items.every((i) => i.supplier)) return { text: "כל הרשימה נקנית מחוץ לסופר, ושם אין לי מחירים." };
   if (!items.length) return { text: "הרשימה ריקה, אז בינתיים 0 ₪. מה חסר בבית?" };
   const t = basketTotal(items);
   const lines = t.priced
-    ? [`*הסל שלך ביוחננוף אור יהודה: ${t.about ? "בערך " : ""}${shekels(t.total)}*`, t.priced === t.counted ? countItems(t.counted) + "." : `${t.priced} מתוך ${countItems(t.counted)}.`]
+    ? [`*הסל שלך ב${shop.name}: ${t.about ? "בערך " : ""}${shekels(t.total)}*`, t.priced === t.counted ? countItems(t.counted) + "." : `${t.priced} מתוך ${countItems(t.counted)}.`]
     : ["עוד אין לי מחיר לסל."];
   if (t.missing.length) lines.push(`לא מצאתי מחיר: ${t.missing.join(", ")}.`);
   if (t.elsewhere.length) lines.push(`בלי ${t.elsewhere.map((s) => `מה שקונים ב${s}`).join(", ")}.`);
   if (t.about) lines.push("משקל של ירקות, פירות ובשר הוא הערכה.");
-  lines.push(`מחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`);
+  lines.push(`מחירים מ-${await pricesAsOf(db, shop.id)}. המחיר הקובע הוא בקופה.`);
 
   const open = items.find((i) => i.match === "ask" && !i.optional);
   if (!open) return { text: lines.join("\n") };
   const names = new Set<string>();
-  const choices = options(await loadShelf(HOME_BRANCH), open.name, 12).filter((p) => !names.has(p.name) && names.add(p.name)).slice(0, 3);
+  const choices = options(await loadShelf(shop.id), open.name, 12).filter((p) => !names.has(p.name) && names.add(p.name)).slice(0, 3);
   const row = (await db.query("select id from basket_items where basket_id = $1 and item_key = $2", [id, open.key])).rows[0];
   const more = t.ask.length > 1 ? ` (ועוד ${t.ask.length - 1} אחרי זה)` : "";
   lines.push(`\n*${open.name}: איזה מהם?*${more}`, ...choices.map((p: Product) => `${p.name}, ${shekels(priceNow(p))}${p.weighted ? ' לק"ג' : ""}`),
@@ -298,18 +304,18 @@ async function supplierReply(db: pg.PoolClient, accountId: string, body: string)
   return { showList: true, text: back ? `רשמתי: ${back.join(" וגם ")} בסופר.` : "רשמתי: הכול בסופר." };
 }
 
-async function dealsReply(db: pg.PoolClient, query?: string): Promise<string> {
-  const deals = await someDeals(query, 5);
+async function dealsReply(db: pg.PoolClient, shop: Shop, query?: string): Promise<string> {
+  const deals = await someDeals(shop.id, query, 5);
   if (!deals.length) return query ? `לא מצאתי היום מבצע על ${query}.` : "אין לי כרגע מבצעים להציג.";
   const lines = deals.map((d) => {
     const p = d.products[0]!, kilo = p.weighted ? ' לק"ג' : "";
     return `*${d.name}*\n${p.promo!.qty === 1 ? shekels(p.promo!.total) + kilo : promoText(p)} במקום ${shekels(p.price)}${kilo || (p.promo!.qty === 1 ? "" : " ליחידה")}, ${Math.round(d.off * 100)}% הנחה${p.promo!.qty === 1 && p.promo!.limit ? ` (${promoText(p)})` : ""}`;
   });
-  return [`🏷️ *${query ? `מבצעים על ${query}` : "מבצעי היום"}, יוחננוף אור יהודה*`, ...lines, `לפי המחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`].join("\n\n");
+  return [`🏷️ *${query ? `מבצעים על ${query}` : "מבצעי היום"}, ${shop.name}*`, ...lines, `לפי המחירים מ-${await pricesAsOf(db, shop.id)}. המחיר הקובע הוא בקופה.`].join("\n\n");
 }
 
-async function priceReply(db: pg.PoolClient, query: string): Promise<string> {
-  const hits = options(await loadShelf(HOME_BRANCH), query, 5);
-  if (!hits.length) return `לא מצאתי "${query}" ביוחננוף אור יהודה.`;
-  return `*${query}, יוחננוף אור יהודה:*\n${hits.map(formatPrice).join("\n")}\nמחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`;
+async function priceReply(db: pg.PoolClient, shop: Shop, query: string): Promise<string> {
+  const hits = options(await loadShelf(shop.id), query, 5);
+  if (!hits.length) return `לא מצאתי "${query}" ב${shop.name}.`;
+  return `*${query}, ${shop.name}:*\n${hits.map(formatPrice).join("\n")}\nמחירים מ-${await pricesAsOf(db, shop.id)}. המחיר הקובע הוא בקופה.`;
 }

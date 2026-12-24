@@ -9,11 +9,13 @@ import members from "./e2e/members.ts";
 import menu from "./e2e/menu.ts";
 import prices from "./e2e/prices.ts";
 import recipes from "./e2e/recipes.ts";
+import settings from "./e2e/settings.ts";
 import signup from "./e2e/signup.ts";
+import site from "./e2e/site.ts";
 import suppliers from "./e2e/suppliers.ts";
 import week from "./e2e/week.ts";
 
-const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup };
+const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup, settings, site };
 const said = process.argv.slice(2), all = said.includes("all"), names = said.filter((x) => x !== "all");
 const unknown = names.filter((n) => !(n in TOPICS));
 if (unknown.length) { console.log(`No such topic: ${unknown.join(", ")}. There are: ${Object.keys(TOPICS).join(", ")}.`); process.exit(1); }

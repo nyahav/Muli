@@ -1,7 +1,7 @@
 import { findDepartment, findExact, normalize } from "./catalog.ts";
 import { shownQuantity } from "./format.ts";
 import type { Unit } from "./parse.ts";
-import { RULES } from "./rules.ts";
+import { RULES, type Rule, WIDER } from "./rules.ts";
 
 /** Something on the shelf at one branch. */
 export interface Product {
@@ -32,15 +32,20 @@ const plain = ({ search: _, sold: __, ...product }: Listed): Product => product;
 
 /** Everything that fits the words, best first, and whether the first one can be used without asking. */
 function find(shelf: Listed[], words: string): { fits: Listed[]; sure: boolean } {
-  const known = findExact(words);
-  const rule = known && RULES[known.name];
+  const known = findExact(words)?.name ?? "";
+  const by = (rule: Rule) => shelf.filter((p) => rule.match.test(p.search) && !rule.not?.test(p.search)
+    && (!rule.size || (!!p.size && !p.weighted && p.size.amount >= rule.size[0] && p.size.amount <= rule.size[1])));
+  let rule = RULES[known];
   if (rule) {
-    const fits = shelf.filter((p) => rule.match.test(p.search) && !rule.not?.test(p.search)
-      && (!rule.size || (!!p.size && !p.weighted && p.size.amount >= rule.size[0] && p.size.amount <= rule.size[1])));
+    let fits = by(rule);
+    for (const wider of WIDER[known] ?? []) if (!fits.length) fits = by(rule = wider);
+    const { ask } = rule;
     const newest = shelf.reduce((t, p) => Math.max(t, p.sold), 0);
     const recent = fits.filter((p) => p.sold > newest - WEEK);
     const pool = recent.length ? recent : fits;
-    return { fits: rule.ask ? pool.sort((a, b) => b.sold - a.sold) : pool.sort((a, b) => perAmount(a) - perAmount(b) || Number(a.id) - Number(b.id)), sure: !rule.ask };
+    // Without the contents of every package there is no price per gram to compare.
+    const cheap = pool.every((p) => p.weighted || p.size) ? perAmount : priceNow;
+    return { fits: ask ? pool.sort((a, b) => b.sold - a.sold) : pool.sort((a, b) => cheap(a) - cheap(b) || Number(a.id) - Number(b.id)), sure: !ask };
   }
   const fits = search(shelf, words);
   const prices = fits.slice(0, 5).map(priceNow);
@@ -92,6 +97,9 @@ export function matchProduct(shelf: Listed[], words: string, chosenId?: string):
 /** A deal such as "2 kg for 130" sets the price per kilo once there is enough. */
 const perKilo = (p: Product, kilos: number) => (p.promo && p.promo.qty !== 1 && kilos >= p.promo.qty ? p.promo.total / p.promo.qty : priceNow(p));
 
+/** The name often says it, as in "ביצים 18 יח". */
+const piecesIn = (p: Product, usual: number) => { const said = Number(p.name.match(/(?:^|\D)(\d{1,2}) ?יח/)?.[1]); return said > 1 ? said : usual; };
+
 /** What this much of the product costs. "about" means we had to assume a weight. */
 export function cost(need: Need, p: Product): { total: number; about: boolean; packs?: number } {
   const { unit } = need;
@@ -113,7 +121,7 @@ export function cost(need: Need, p: Product): { total: number; about: boolean; p
   let packs = Math.max(1, Math.ceil(q));
   if (wanted !== undefined) packs = Math.max(1, Math.ceil(wanted / p.size!.amount - 0.02)); // 2% slack: 975 g counts as a kilo
   else if (grams !== undefined || millilitres !== undefined) packs = 1;
-  else if (rule?.pieces && (unit === "piece" || (unit === "unit" && q >= 6))) packs = Math.ceil(q / rule.pieces);
+  else if (rule?.pieces && (unit === "piece" || (unit === "unit" && q >= 6))) packs = Math.ceil(q / piecesIn(p, rule.pieces));
   const deals = p.promo ? Math.min(Math.floor(packs / p.promo.qty), p.promo.limit ?? Infinity) : 0;
   const total = p.promo ? deals * p.promo.total + (packs - deals * p.promo.qty) * p.price : packs * p.price;
   return { total: round(total), packs, about: wanted === undefined && (grams !== undefined || millilitres !== undefined) };

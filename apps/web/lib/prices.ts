@@ -3,16 +3,18 @@ import { type Db, pool } from "./db.ts";
 
 export const HOME_BRANCH = "7290803800003-019"; // יוחננוף אור יהודה גדול
 const FRESH_MS = 10 * 60_000;
+const MAX_SHELVES = 12; // a few megabytes each, on a server with one gigabyte
 const shelves = new Map<string, { at: number; shelf: Promise<Listed[]> }>();
 
 /** Everything sold at the branch in the last two weeks. Only a cache: any server can build it again. */
 export function loadShelf(branch: string): Promise<Listed[]> {
   const kept = shelves.get(branch);
-  if (kept && Date.now() - kept.at < FRESH_MS) return kept.shelf;
-  const shelf = readShelf(branch);
-  shelves.set(branch, { at: Date.now(), shelf });
-  shelf.catch(() => shelves.delete(branch));
-  return shelf;
+  const now = kept && Date.now() - kept.at < FRESH_MS ? kept : { at: Date.now(), shelf: readShelf(branch) };
+  shelves.delete(branch); // the ones used last stay at the end
+  shelves.set(branch, now);
+  for (const old of [...shelves.keys()].slice(0, -MAX_SHELVES)) shelves.delete(old);
+  if (now !== kept) now.shelf.catch(() => { if (shelves.get(branch) === now) shelves.delete(branch); });
+  return now.shelf;
 }
 
 const SIZES: Record<string, [number, "g" | "ml" | "m"]> = {
@@ -48,9 +50,10 @@ export function formatPrice(p: Product): string {
   return p.promo ? `${base} (מבצע: ${promoText(p)})` : base;
 }
 
-export async function pricesAsOf(db: Db): Promise<string | null> {
+export async function pricesAsOf(db: Db, branch: string): Promise<string | null> {
+  const [chain, store] = branch.split("-");
   const { rows } = await db.query<{ t: string | null }>(
     `select to_char(to_timestamp(max(substring(file_name from '(\\d{8}-\\d{6})\\.gz$')), 'YYYYMMDD-HH24MISS'),
-            'DD.MM, HH24:MI') t from price_files where file_name like 'Price%'`);
+            'DD.MM, HH24:MI') t from price_files where file_name like 'Price%' and file_name ~ ('^Price(Full)?' || $1 || '-[0-9]+-' || $2 || '-')`, [chain, store]);
   return rows[0]?.t ?? null;
 }

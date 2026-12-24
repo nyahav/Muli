@@ -21,6 +21,7 @@ const cases: [string, string[]][] = [
   ["קולה 1,5 ליטר, חלב", ["קולה/1.5/l", "חלב/1/unit"]],
   ["שתי חבילות פסטה", ["פסטה/2/pack"]],
   ["חלב 3%", ["חלב 3%/1/unit"]],
+  ["עגבניות ו-2 קילו מלפפונים", ["עגבניות/1/unit", "מלפפונים/2/kg"]],
   ["רסק עגבניות", ["רסק עגבניות/1/unit"]],
   ["וופלים", ["וופלים/1/unit"]],
   ["לחם ווופלים", ["לחם/1/unit", "וופלים/1/unit"]],
@@ -118,4 +119,9 @@ test("remove", () => {
 });
 test("list is grouped by department", () => {
   assert.equal(formatList(add('חלב 2, 2 ק"ג עגבניות')), '🥕 *ירקות ופירות*\nעגבניות, 2 ק"ג\n\n🥛 *חלב וביצים*\nחלב × 2');
+});
+
+test("the settings, by any of their names", () => {
+  for (const t of ["הגדרות", "להחליף סופר", "לשנות סניף", "באיזה סניף אני", "מצב כהה"]) assert.equal(parseMessage(t).intent, "settings", t);
+  for (const t of ["סוכריות", "חלב, הגדרות טובות"]) assert.equal(parseMessage(t).intent, "add", t);
 });

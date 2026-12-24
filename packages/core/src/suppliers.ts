@@ -37,14 +37,14 @@ const LIST = /^(?:ה?רשימה|מה צריך|מה לקנות|מה קונים)? 
 
 export function readSupplier(text: string, suppliers: Supplier[]): SupplierMessage | undefined {
   const t = normalize(text);
-  if (/^(?:אני |אנחנו )?(?:קונה |קונים |קונות )?(?:הכל|הכול) (?:ב|מה)(?:סופר|יוחננוף)$/.test(t)) return { type: "back" };
+  if (/^(?:אני |אנחנו )?(?:קונה |קונים |קונות )?(?:הכל|הכול) (?:ב|מה)(?:סופר|יוחננוף|רמי לוי|אושר עד)$/.test(t)) return { type: "back" };
   const buy = t.match(BUY);
   if (buy) {
     const things = buy[1]!.split(/,| ו(?=\S)/).map((w) => w.trim().replace(/^ה/, "")).filter(Boolean);
     const departments = things.map((w) => WORDS.find(([p]) => p.test(w))?.[1]);
     if (departments.every((d): d is string => !!d)) {
       const unique = [...new Set(departments)];
-      return /^(סופר|סופרמרקט|יוחננוף)$/.test(buy[2]!) ? { type: "back", departments: unique } : { type: "buy", supplier: { name: buy[2]!, departments: unique } };
+      return /^(סופר|סופרמרקט|יוחננוף|רמי לוי|אושר עד)$/.test(buy[2]!) ? { type: "back", departments: unique } : { type: "buy", supplier: { name: buy[2]!, departments: unique } };
     }
   }
   const name = t.match(LIST)?.[1];

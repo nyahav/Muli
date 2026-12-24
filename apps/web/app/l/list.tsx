@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type FormEvent, type RefObject, createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Change, LOADING, type ListStore, listStore } from "../../lib/list-store.ts";
 import { Logo } from "../logo.tsx";
-import { PriceTag, shekels } from "../parts.tsx";
+import { Gear, PriceTag, shekels } from "../parts.tsx";
 
 const StoreContext = createContext<ListStore | undefined>(undefined);
 const useStore = () => use(StoreContext)!;
@@ -103,7 +103,7 @@ function OneList({ id, go }: { id: string; go: (id: string) => void }) {
   const wanted = typed.length === 1 && typed[0]!.name.length > 1 ? typed[0]!.name : undefined;
   const row = (i: BasketItem) => shopping || i.checked
     ? <Tick key={i.key} item={i} />
-    : <Item key={i.key} item={i} suppliers={suppliers} list={list} taken={isTaken(basket, i)} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
+    : <Item key={i.key} item={i} shop={basket.shop ?? "סופר"} suppliers={suppliers} list={list} taken={isTaken(basket, i)} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
 
   return (
     <div className={shopping ? "page shopping" : "page"}>
@@ -121,6 +121,7 @@ function OneList({ id, go }: { id: string; go: (id: string) => void }) {
       </p>
 
       <main>
+        {!shopping && <Link className="shop" href="/settings"><span>{basket.shop ? <>המחירים של <bdi>{basket.shop}</bdi></> : "הסופר שלי"}</span><Gear />הגדרות</Link>}
         {!shopping && basket.lists && <Switcher lists={basket.lists} id={id} go={go} create={() => create.current?.showModal()} />}
         <AddForm text={text} setText={setText} onAdd={() => setClosed(false)} />
         {wanted ? <Found key="found" words={wanted} basket={basket} close={() => setText("")} /> : <>
@@ -401,7 +402,7 @@ function Found({ words, basket, close }: { words: string; basket: Basket; close:
         <button className="quiet" onClick={close}>לסגור</button>
       </div>
       <p className="status" role="status">{found === "error" && "אין מחירים כרגע. אפשר להוסיף את מה שכתבתם, גם בלי לבחור מוצר."}</p>
-      {here && !here.products.length && <p className="note">אין מוצר כזה ביוחננוף אור יהודה. אפשר בכל זאת להוסיף אותו לרשימה עם הכפתור למעלה.</p>}
+      {here && !here.products.length && <p className="note">אין מוצר כזה ב{basket.shop ?? "סופר"}. אפשר בכל זאת להוסיף אותו לרשימה עם הכפתור למעלה.</p>}
       <ul>{here?.products.map((p) => {
         const on = basket.items.some((i) => i.product?.id === p.id && !i.checked);
         const details = [formatSize(p), p.weighted && 'לק"ג', p.promo?.qty === 1 && `במבצע, במקום ${shekels(p.price)}`, p.promo && promoText(p)].filter(Boolean).join(" · ");
@@ -475,7 +476,7 @@ function Tick({ item }: { item: BasketItem }) {
 
 const STEP: Partial<Record<BasketItem["unit"], number>> = { kg: 0.5, l: 0.5, g: 100, ml: 100 };
 
-function Item({ item, suppliers, list, taken, open, toggle }: { item: BasketItem; suppliers: Supplier[]; list: Basket["list"]; taken: boolean; open: boolean; toggle: () => void }) {
+function Item({ item, shop, suppliers, list, taken, open, toggle }: { item: BasketItem; shop: string; suppliers: Supplier[]; list: Basket["list"]; taken: boolean; open: boolean; toggle: () => void }) {
   const store = useStore();
   const step = STEP[item.unit] ?? 1;
   const change = (c: Change) => () => store.change(c);
@@ -511,14 +512,14 @@ function Item({ item, suppliers, list, taken, open, toggle }: { item: BasketItem
               </select>
             </label>
           )}
-          {!item.supplier && <Products item={item} />}
+          {!item.supplier && <Products item={item} shop={shop} />}
         </div>
       )}
     </li>
   );
 }
 
-function Products({ item }: { item: BasketItem }) {
+function Products({ item, shop }: { item: BasketItem; shop: string }) {
   const store = useStore();
   const [found, setFound] = useState<{ products: Product[]; asOf: string | null } | "error">();
   const query = item.name;
@@ -535,11 +536,11 @@ function Products({ item }: { item: BasketItem }) {
   const chosen = item.product;
   // The chosen product always shows, even when it isn't among the usual results.
   const products = chosen && !found.products.some((p) => p.id === chosen.id) ? [chosen, ...found.products] : found.products;
-  if (!products.length) return <p className="note">לא מצאתי מחיר ביוחננוף אור יהודה.</p>;
+  if (!products.length) return <p className="note">לא מצאתי מחיר ב{shop}.</p>;
   return (
     <>
       <fieldset className="prices">
-        <legend>{chosen ? "המוצר שלך ביוחננוף אור יהודה" : "איזה מוצר לקחת ביוחננוף אור יהודה?"}</legend>
+        <legend>{chosen ? `המוצר שלך ב${shop}` : `איזה מוצר לקחת ב${shop}?`}</legend>
         {products.map((p) => (
           <label key={p.id}>
             <input type="radio" name={`product-${item.key}`} checked={chosen?.id === p.id}

@@ -17,6 +17,8 @@
     "check:recipes": "node --env-file=.env.local scripts/check-recipes.ts",
     "check:deals": "node --env-file=.env.local scripts/check-deals.ts",
     "check:products": "node --env-file=.env.local scripts/check-products.ts",
-    "typecheck": "tsc --noEmit -p apps/web"
+    "site": "node node_modules/next/dist/bin/next build apps/site",
+    "site:look": "uv run --project services/prices python -m http.server 3100 -b 127.0.0.1 -d apps/site/out",
+    "typecheck": "tsc --noEmit -p apps/web && tsc --noEmit -p apps/site"
   }
 }

@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 dist/
 .next/
+apps/site/out/
 *.log
 
 next-env.d.ts

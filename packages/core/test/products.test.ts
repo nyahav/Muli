@@ -76,3 +76,21 @@ test("asking for the total", () => {
   for (const t of ["כמה יוצא", "כמה זה יוצא?", "כמה עולה הסל", "כמה יעלה לי הכול", "כמה הסל שלי"]) assert.equal(parseMessage(t).intent, "total", t);
   assert.equal(parseMessage("כמה עולה חלב").intent, "price");
 });
+
+test("other chains call things by other names", () => {
+  const other = [
+    item("ביצים 18 יח' גדול מן", 21.7), item("בננות", 7.9, kg), item("גבינה צהובה עמק 28%", 18.9, g(200)), item("גבינה צהובה עמק לייט", 12.9, g(200)),
+    item("שמן זית למאור הנרות", 14.9, ml(1000)), item("שמן זית כתית", 34.9, ml(1000)), item("עוף שלם קפוא", 15.9, kg), item("סודה לשתיה מיה 600", 14.9, g(600)),
+    item("מארז 11 פיתות רמי לו", 10), item("פיתות כוסמין 10 יח", 9),
+  ];
+  const at = (name: string) => { const m = matchProduct(other, name); return m.product?.name ?? m.match; };
+  assert.equal(at("ביצים"), "ביצים 18 יח' גדול מן");
+  assert.equal(at("בננות"), "בננות");
+  assert.equal(at("גבינה צהובה"), "גבינה צהובה עמק 28%");
+  assert.equal(at("שמן זית"), "שמן זית כתית"); // the other one is for candles
+  assert.equal(at("עוף"), "none"); // better no price than a frozen one
+  assert.equal(at("סודה"), "none"); // baking soda is not a drink
+  assert.equal(at("פיתות"), "מארז 11 פיתות רמי לו");
+  // 30 eggs are two packs of 18 here, and three of 12 at Yochananof.
+  assert.equal(cost({ name: "ביצים", quantity: 30, unit: "unit" }, other[0]!).packs, 2);
+});

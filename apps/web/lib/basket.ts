@@ -2,7 +2,8 @@ import { type Basket, type BasketItem, type Op, PRIVATE, type ParsedItem, type S
 import type pg from "pg";
 import { pool } from "./db.ts";
 import { type SharedList, lockList, members, myLists, tellManager, tellOthers, userOf } from "./lists.ts";
-import { HOME_BRANCH, loadShelf } from "./prices.ts";
+import { loadShelf } from "./prices.ts";
+import { type Shop, shopOf } from "./shops.ts";
 
 const MAX_ITEMS = 300;
 /** For something that was already in the cart and is needed again: it counts as added now, by whoever asked. */
@@ -26,7 +27,7 @@ export async function readBasket(db: pg.PoolClient, accountId: string, list?: Sh
      from basket_items where basket_id = $1 order by id`, [id]);
   const { rows: recipes } = await db.query<{ id: string; name: string; servings: number; keys: string[] }>(
     `select id, name, servings, array(select p->>'key' from jsonb_array_elements(parts) p) as keys from basket_recipes where basket_id = $1 order by id`, [id]);
-  const match = await matcher(db, accountId);
+  const shop = await shopOf(db, accountId), match = await matcher(db, accountId, shop);
   const { suppliers, placeOf } = await places(db, accountId);
   const everyone = list ? await members(db, list.id) : [], me = list && (await userOf(db));
   const people = everyone.map((m) => ({ id: m.id, name: m.name ?? "בלי שם", ...(m.id === me && { me: true }) }));
@@ -38,7 +39,7 @@ export async function readBasket(db: pg.PoolClient, accountId: string, list?: Sh
     const forDishes = recipes.filter((r) => r.keys.includes(i.key)).map((r) => r.name);
     return { ...i, ...(supplier ? { supplier } : match?.(i.key, i.name)), ...(forDishes.length && { recipes: forDishes }), ...(by && { by }), ...(takers.length && { takers }) };
   });
-  return { id, items, recipes: recipes.map(({ keys: _, ...r }) => r), suppliers, ...(list && { list: { id: list.id, name: list.name, mine: list.mine, limit: list.limit, members: people } }) };
+  return { id, shop: shop.name, items, recipes: recipes.map(({ keys: _, ...r }) => r), suppliers, ...(list && { list: { id: list.id, name: list.name, mine: list.mine, limit: list.limit, members: people } }) };
 }
 
 /** Where this household buys things. "placeOf" is undefined for the supermarket. */
@@ -63,11 +64,16 @@ export async function setSuppliers(db: pg.PoolClient, accountId: string, next: S
 }
 
 /** Finds the product for an item, starting with what this household chose before. Undefined when there are no prices. */
-export async function matcher(db: pg.PoolClient, accountId: string): Promise<((key: string, name: string) => ReturnType<typeof matchProduct>) | undefined> {
-  const chosen = new Map((await db.query("select item_key, chain_item_id from preferences where account_id = $1", [accountId]))
-    .rows.map((r) => [r.item_key as string, r.chain_item_id as string]));
+export async function matcher(db: pg.PoolClient, accountId: string, shop?: Shop): Promise<((key: string, name: string) => ReturnType<typeof matchProduct>) | undefined> {
+  const { id: branch, chain } = shop ?? await shopOf(db, accountId);
+  // A product chosen at one chain is the same barcode at another. Codes that start like this are a chain's own.
+  const chosen = new Map((await db.query(
+    `select p.item_key, coalesce(same.id, c.id) as id from preferences p join chain_items c on c.id = p.chain_item_id
+     left join chain_items same on same.item_code = c.item_code and same.chain_id = $2 and c.is_barcode and length(c.item_code) >= 8 and c.item_code not like '7290000000%'
+     where p.account_id = $1`, [accountId, chain]))
+    .rows.map((r) => [r.item_key as string, r.id as string]));
   // The list must work even when prices can't be read.
-  const shelf = await loadShelf(HOME_BRANCH).catch((e) => { console.error("Prices unavailable:", e.message); return []; });
+  const shelf = await loadShelf(branch).catch((e) => { console.error("Prices unavailable:", e.message); return []; });
   return shelf.length ? (key, name) => matchProduct(shelf, name, chosen.get(key)) : undefined;
 }
 
@@ -193,7 +199,7 @@ async function apply(db: pg.PoolClient, accountId: string, op: Op, at: Date, lis
     case "remove": await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [op.basketId, op.key]); break;
     case "choose": await choose(db, accountId, op.key, op.product.id); break;
     case "product": {
-      const product = (await loadShelf(HOME_BRANCH)).find((p) => p.id === op.product.id); // the page's copy is only for showing
+      const product = (await loadShelf((await shopOf(db, accountId)).id)).find((p) => p.id === op.product.id); // the page's copy is only for showing
       if (product) await addProduct(db, accountId, product, { list });
       break;
     }

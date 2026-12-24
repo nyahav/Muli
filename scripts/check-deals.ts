@@ -2,9 +2,10 @@
 import { DEPARTMENTS, OTHER, promoText } from "@muli/core";
 import { pool } from "../apps/web/lib/db.ts";
 import { loadDeals } from "../apps/web/lib/deals.ts";
+import { HOME_BRANCH } from "../apps/web/lib/prices.ts";
 
 const started = Date.now();
-const deals = await loadDeals();
+const deals = await loadDeals(process.argv[2]?.match(/^\d+-\d+$/)?.[0] ?? HOME_BRANCH);
 const took = Date.now() - started;
 const all = process.argv.includes("--all");
 for (const d of DEPARTMENTS) {

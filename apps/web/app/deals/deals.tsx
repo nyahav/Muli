@@ -1,6 +1,7 @@
 "use client";
 
 import { type Deal, type Product, formatSize, promoText, shortDate } from "@muli/core";
+import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { DealsState } from "../../lib/deals.ts";
 import { Logo } from "../logo.tsx";
@@ -52,7 +53,7 @@ export function Deals() {
       .then((r) => r.ok, () => false);
     setAdded((a) => ({ ...a, [p.id]: ok ? "done" : "failed" }));
   };
-  const { deals, departments, asOf, count } = state;
+  const { deals, departments, shop, asOf, count } = state;
   const all = !filter.department && !filter.words;
   const sections = all ? departments.map((d) => ({ ...d, deals: deals.filter((x) => x.department === d.name) })) : [{ name: filter.words ? `״${filter.words}״` : filter.department!, count, deals }];
   return (
@@ -71,7 +72,7 @@ export function Deals() {
           <button aria-pressed={all} onClick={() => show({})}>הכול</button>
           {departments.map((d) => <button key={d.name} aria-pressed={filter.department === d.name} onClick={() => show({ department: d.name })}>{d.name}</button>)}
         </nav>
-        <p className="note">יוחננוף אור יהודה, מחירים מ-<bdi>{asOf}</bdi>. ההנחה היא מול המחיר הרגיל בסניף, והמחיר הקובע הוא בקופה.</p>
+        <p className="note">{shop}, מחירים מ-<bdi>{asOf}</bdi>. ההנחה היא מול המחיר הרגיל בסניף, והמחיר הקובע הוא בקופה. <Link href="/settings">להחליף סופר</Link></p>
         {!deals.length && <section className="empty"><h2>אין היום מבצע כזה</h2><p>אפשר לנסות מילה אחרת.</p></section>}
         {sections.filter((s) => s.deals.length).map((s) => (
           <section key={s.name}>

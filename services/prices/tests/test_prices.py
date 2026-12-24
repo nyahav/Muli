@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from muli_prices.__main__ import pending
+from muli_prices.load import KNOWN
 from muli_prices.parse import parse_items, parse_promotions
 from muli_prices.portal import parse_name
 
@@ -57,3 +58,22 @@ def test_unclear_gifts_are_left_out():
 def test_conditions_are_kept():
     p = promo(group("7", 3, "1.00", "4.90", "99.00") + group("0000000000000", 0, "1", ""), "<RedemptionLimit>2</RedemptionLimit>")
     assert (p.min_purchase, p.redemption_limit, len(p.items)) == (Decimal("99.00"), 2, 1)
+
+
+def test_unit_can_come_from_the_price_per_unit():
+    xml = ITEM.format("14.40").replace("<UnitQty>ליטר</UnitQty>", "<UnitQty>לא ידוע</UnitQty><UnitOfMeasure>{}</UnitOfMeasure>")
+    assert [parse_items(xml.format(u).encode())[0].unit for u in ("ליטר", '100 מ"ל', 'ק"ג', "לא ידוע")] == ["ליטר", "מיליליטר", "קילוגרם", None]
+
+
+def test_hours_count_only_when_they_say_something_new():
+    times = """<PromotionStartDateTime>2026-12-01T06:00:00</PromotionStartDateTime><PromotionEndDateTime>2026-12-31T23:59:00</PromotionEndDateTime>
+    <PromotionStartHour>{}</PromotionStartHour><PromotionEndHour>23:59:00</PromotionEndHour>"""
+    assert promo(group("7", 3, "1", "4.90"), times.format("06:00:00")).only_at is None
+    assert promo(group("7", 3, "1", "4.90"), times.format("16:00:00")).only_at is not None
+
+
+def test_known_branches_have_a_name_a_place_and_a_code():
+    assert {chain: len(branches) for chain, branches in KNOWN.items()} == {"7290058140886": 97, "7290103152017": 14}
+    for branches in KNOWN.values():
+        for code, (name, city, _) in branches.items():
+            assert len(code) == 3 and name and city

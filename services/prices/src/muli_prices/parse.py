@@ -60,6 +60,10 @@ def _time(el: ET.Element, tag: str) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
+# Chains that leave the package's unit out still say what the price per unit is counted in.
+UNITS = {"ליטר": "ליטר", '100 מ"ל': "מיליליטר", 'ק"ג': "קילוגרם", "מטר": "מטרים"}
+
+
 def parse_stores(xml: bytes) -> list[Store]:
     root = ET.fromstring(xml)
     chain = _text(root, "ChainID")
@@ -76,7 +80,7 @@ def parse_items(xml: bytes) -> list[Item]:
             continue
         items[code] = Item(
             code=code, is_barcode=_text(el, "ItemType") == "1", name=name,
-            manufacturer=_text(el, "ManufactureName"), unit=_text(el, "UnitQty"),
+            manufacturer=_text(el, "ManufactureName"), unit=_text(el, "UnitQty") or UNITS.get(_text(el, "UnitOfMeasure") or ""),
             quantity=_number(el, "Quantity"), is_weighted=_text(el, "bIsWeighted") == "1",
             price=price, unit_price=_number(el, "UnitOfMeasurePrice"),
             last_sale_at=_time(el, "LastSaleDateTime"), updated_at=updated,
@@ -102,6 +106,16 @@ def _rows(promotion: ET.Element) -> list[tuple]:
     return rows
 
 
+def _only_at(promotion: ET.Element) -> list[str]:
+    """Days or hours when it applies. Some chains only repeat the hour of the first and last day, which says nothing."""
+    times = [t] if (t := _text(promotion, "PromotionDays")) else []
+    for side in ("Start", "End"):
+        hour = _text(promotion, f"Promotion{side}Hour")
+        if hour and not (_text(promotion, f"Promotion{side}DateTime") or "").endswith(hour):
+            times.append(hour)
+    return times
+
+
 def parse_promotions(xml: bytes) -> list[Promotion]:
     promos = {}
     for el in ET.fromstring(xml).iter("Promotion"):
@@ -109,7 +123,7 @@ def parse_promotions(xml: bytes) -> list[Promotion]:
         if not pid:
             continue
         minimum = max((n for g in el.iter("Group") if (n := _number(g, "MinPurchaseAmount"))), default=None)
-        times = [t for tag in ("PromotionDays", "PromotionStartHour", "PromotionEndHour") if (t := _text(el, tag))]
+        times = _only_at(el)
         promos[pid] = Promotion(
             id=pid, description=_text(el, "PromotionDescription") or "",
             starts_at=_time(el, "PromotionStartDateTime"), ends_at=_time(el, "PromotionEndDateTime"),

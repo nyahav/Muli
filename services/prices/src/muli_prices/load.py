@@ -1,6 +1,8 @@
 """Writes parsed files to Postgres. Each file is one transaction."""
 
+import json
 from datetime import datetime
+from pathlib import Path
 
 import psycopg
 
@@ -15,13 +17,27 @@ class SuspiciousFile(Exception):
     pass
 
 
-def save_stores(db: psycopg.Connection, stores: list[Store]) -> None:
+# Rami Levy and Osher Ad rarely publish their list of branches. These come from their files and websites (12.2026).
+# A branch we can't name for sure is left out, because prices of the wrong branch are worse than none.
+KNOWN: dict[str, dict[str, list[str]]] = json.loads(Path(__file__).with_name("branches.json").read_text(encoding="utf-8"))
+
+
+def save_stores(db: psycopg.Connection, chain: str, stores: list[Store]) -> list[str]:
+    """Returns the codes of the branches that have a name."""
+    known = KNOWN.get(chain, {})
+    rows = [(f"{chain}-{code}", chain, code, name, address or None, city) for code, (name, city, address) in known.items()]
+    rows += [(f"{chain}-{s.code}", chain, s.code, s.name, s.address, None) for s in stores if s.chain == chain and s.name and s.code not in known]
     with db.transaction(), db.cursor() as cur:
         cur.executemany(
-            """insert into branches (id, chain_id, store_code, name, address) values (%s,%s,%s,%s,%s)
-               on conflict (id) do update set name = excluded.name, address = excluded.address""",
-            [(f"{s.chain}-{s.code}", s.chain, s.code, s.name, s.address) for s in stores],
-        )
+            """insert into branches (id, chain_id, store_code, name, address, city) values (%s,%s,%s,%s,%s,%s)
+               on conflict (id) do update set name = excluded.name, address = excluded.address, city = excluded.city""", rows)
+    return [code for (code,) in db.execute("select store_code from branches where chain_id = %s order by store_code", (chain,))]
+
+
+def used_stores(db: psycopg.Connection, chain: str) -> set[str]:
+    """Branches somebody shops at."""
+    return {code for (code,) in db.execute(
+        "select distinct b.store_code from accounts a join branches b on b.id = a.home_branch_id where b.chain_id = %s", (chain,))}
 
 
 def is_loaded(db: psycopg.Connection, name: str) -> bool:
@@ -59,7 +75,10 @@ def save_items(db: psycopg.Connection, file: PriceFile, items: list[Item]) -> in
                select %s, code, is_barcode, name, manufacturer, unit, quantity, is_weighted from incoming
                on conflict (chain_id, item_code) do update set name = excluded.name,
                  manufacturer = excluded.manufacturer, unit = excluded.unit, quantity = excluded.quantity,
-                 is_weighted = excluded.is_weighted, is_barcode = excluded.is_barcode""", (file.chain,))
+                 is_weighted = excluded.is_weighted, is_barcode = excluded.is_barcode
+               where (chain_items.name, chain_items.manufacturer, chain_items.unit, chain_items.quantity, chain_items.is_weighted, chain_items.is_barcode)
+                 is distinct from (excluded.name, excluded.manufacturer, excluded.unit, excluded.quantity, excluded.is_weighted, excluded.is_barcode)""",
+            (file.chain,))
         cur.execute(
             """insert into price_changes (branch_id, chain_item_id, price, valid_from)
                select %(b)s, c.id, n.price, %(t)s from incoming n
@@ -74,7 +93,9 @@ def save_items(db: psycopg.Connection, file: PriceFile, items: list[Item]) -> in
                join chain_items c on c.chain_id = %s and c.item_code = n.code
                on conflict (branch_id, chain_item_id) do update set price = excluded.price,
                  unit_price = excluded.unit_price, last_sale_at = excluded.last_sale_at,
-                 updated_at = excluded.updated_at""", (branch, file.chain))
+                 updated_at = excluded.updated_at
+               where (prices.price, prices.unit_price, prices.last_sale_at, prices.updated_at)
+                 is distinct from (excluded.price, excluded.unit_price, excluded.last_sale_at, excluded.updated_at)""", (branch, file.chain))
         if full:  # items no longer sold here
             cur.execute(
                 """delete from prices p using chain_items c where c.id = p.chain_item_id and p.branch_id = %s

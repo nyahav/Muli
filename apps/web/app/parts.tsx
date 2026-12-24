@@ -9,6 +9,8 @@ export function Back({ onClick }: { onClick?: () => void }) {
   return onClick ? <button type="button" className="back" onClick={onClick}>{inside}</button> : <Link className="back" href="/l">{inside}</Link>;
 }
 
+export const Gear = () => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2h2.8l.5 2.2 1.6.9 2.1-.7 1.4 2.4-1.6 1.5v1.8l1.6 1.5-1.4 2.4-2.1-.7-1.6.9-.5 2.2H8.6l-.5-2.2-1.6-.9-2.1.7L3 11.600l1.600-1.500V8.300L3 6.800l1.400-2.400 2.100.700 1.600-.9z" /><circle cx="10" cy="9.200" r="2.400" /></svg>;
+
 export function PriceTag({ price, deal, about = false }: { price: number; deal?: boolean; about?: boolean }) {
   const [whole, agorot] = price.toFixed(2).split(".");
   return (

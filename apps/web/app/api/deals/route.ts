@@ -8,11 +8,12 @@ import { withAccount } from "../../../lib/recipes.ts";
 const signedOut = () => Response.json({ error: "signed out" }, { status: 401 });
 
 export async function GET(req: NextRequest) {
-  if (!(await sessionAccount())) return signedOut();
+  const account = await sessionAccount();
+  if (!account) return signedOut();
   const get = (key: string) => req.nextUrl.searchParams.get(key)?.trim().slice(0, 100) || undefined;
   const department = get("department");
   if (department && !DEPARTMENTS.includes(department)) return Response.json({ error: "bad request" }, { status: 400 });
-  return Response.json(await dealsPage(pool, { department, words: get("q") }), { headers: { "Cache-Control": "no-store" } });
+  return Response.json(await dealsPage(pool, account, { department, words: get("q") }), { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Adds one product from a deal to the list. */

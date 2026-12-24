@@ -21,7 +21,7 @@ export default async function prices({ check, person, site }: Kit): Promise<void
   r = await me.send("כמה עולה חד קרן");
   check("unknown product", r[0]!.includes("לא מצאתי"), r);
   r = await me.send("כמה יוצא?");
-  check("basket total", /הסל שלך ביוחננוף אור יהודה: (בערך )?[\d.]+ ₪/.test(r[0]!) && !me.ids.length, r);
+  check("basket total", /הסל שלך ביוחננוף אור יהודה גדול: (בערך )?[\d.]+ ₪/.test(r[0]!) && !me.ids.length, r);
   await me.send("חיתולים");
   r = await me.send("כמה יוצא");
   check("asks which product, with buttons", r[0]!.includes("חיתולים: איזה מהם?") && me.ids.length === 3, r);

@@ -35,7 +35,7 @@ export interface BasketItem {
   takers?: Person[];
 }
 interface Person { id: string; name: string; me?: boolean }
-export interface Basket { id: string; items: BasketItem[]; recipes?: { id: string; name: string; servings: number }[]; suppliers?: Supplier[];
+export interface Basket { id: string; /** Whose prices these are: "רמי לוי תלפיות". */ shop?: string; items: BasketItem[]; recipes?: { id: string; name: string; servings: number }[]; suppliers?: Supplier[];
   /** A shared list, and who is on it. Missing for the private one. */
   list?: { id: string; name: string; mine: boolean; /** How many people may sign up for one item. Null is no limit. */ limit: number | null; members: Person[] };
   /** What this person just asked for and someone else already has. */
