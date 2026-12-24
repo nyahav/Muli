@@ -7,12 +7,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = 3999, SECRET = "e2e-secret", PHONE = "15550001111", hook = `http://localhost:${PORT}/api/wa/webhook`;
 const replies: string[] = [];
-let link = "", buttons: string[] = [];
+let link = "", buttons: string[] = [], rows: { id: string; title: string; description: string }[] = [], sent: any;
 const fake = createServer((req, res) => {
   let b = "";
   req.on("data", (d) => (b += d)).on("end", () => { 
     const m = JSON.parse(b);
     if (m.interactive?.type === "cta_url") link = m.interactive.action.parameters.url;
+    sent = m.interactive;
+    rows = m.interactive?.action.sections?.[0].rows ?? [];
     buttons = m.interactive?.action.buttons?.map((x: { reply: { id: string } }) => x.reply.id) ?? [];
     replies.push(m.type === "interactive" ? m.interactive.body.text : m.text.body);
     res.end("{}");
@@ -24,7 +26,8 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev"
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown) => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : info); failed += ok ? 0 : 1; };
 const post = (text: string | null, id: string = randomUUID(), secret = SECRET) => {
-  const message = /^(pick|recipe|week):/.test(text ?? "") ? { id, from: PHONE, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
+  const message = text?.startsWith("menu:") ? { id, from: PHONE, type: "interactive", interactive: { type: "list_reply", list_reply: { id: text, title: "x" } } }
+    : /^(pick|recipe|week):/.test(text ?? "") ? { id, from: PHONE, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
     : text === null ? { id, from: PHONE, type: "audio" } : { id, from: PHONE, type: "text", text: { body: text } };
   const body = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "1" }, messages: [message] } }] }] });
   return fetch(hook, { method: "POST", body, headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") } });
@@ -44,7 +47,24 @@ try {
   check("wrong handshake token refused", (await fetch(`${hook}?hub.mode=subscribe&hub.verify_token=x&hub.challenge=42`)).status === 403);
   check("forged message refused", (await post("חלב", "forged", "wrong")).status === 401);
   await say("מחק אותי", "כן, למחוק");
-  let r = await say("חלב 2, ביצים ועגבניות");
+  let r = await say("היי");
+  const fits = () => sent.type === "list" && sent.action.button.length <= 20 && rows.length <= 10 && rows.every((x) => x.title.length <= 24 && x.description.length <= 72) && sent.body.text.length <= 1024;
+  check("welcome explains and has a menu", r.length === 1 && r[0]!.includes("אני מלי") && ["רשימת קניות", "מבצעים", "מתכונים", "תפריט שבועי"].every((w) => r[0]!.includes(w)) && fits(), sent);
+  r = await say("מה נשמע מלי?");
+  check("greeting again", r[0]!.includes("שחזרתם") && fits(), r);
+  for (const [id, text, page] of [["list", "הרשימה ריקה", "/l#"], ["deals", "מבצעי היום", "/deals#"], ["recipes", "רעיונות להיום", "/recipes#"], ["week", "התוכנית לשבוע", ""], ["total", "הרשימה ריקה", "/l#"], ["help", "מה אפשר לכתוב לי", ""]]) {
+    link = "";
+    r = await say(`menu:${id}`);
+    check(`menu row ${id}`, r.length === 1 && r[0]!.includes(text!) && (page ? link.includes(page) : link === ""), [r, link]);
+  }
+  await say("לא עכשיו");
+  for (const [word, page] of [["מבצעים", "/deals#"], ["הנחות", "/deals#"], ["מתכונים", "/recipes#"], ["היי מלי, מתכונים", "/recipes#"]]) {
+    link = "";
+    r = await say(word!);
+    check(`"${word}" gives five and a link`, link.includes(page!) && (page === "/deals#" ? r[0]!.match(/% הנחה/g) : r[0]!.match(/^• /gm))?.length === 5 && sent.body.text.length <= 1024, [r, link]);
+  }
+  await say("מחק אותי", "כן, למחוק");
+  r = await say("היי, חלב 2, ביצים ועגבניות");
   check("first message welcomes and lists", r.length === 1 && r[0]!.includes("אני מלי") && r[0]!.includes("3 פריטים") && r[0]!.includes("חלב × 2"), r);
   r = await say("לחם", "2 קילו מלפפונים", "חלב");
   check("burst gets one reply", r.length === 1 && r[0]!.includes("5 פריטים") && r[0]!.includes("כבר ברשימה: חלב"), r);
@@ -217,7 +237,7 @@ try {
   b = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
   check("remembers next time", !where("עגבניות").supplier && where("מלפפונים").supplier === "ירקן", b);
   r = await say("מבצעי היום");
-  check("today's deals", (r[0]!.match(/^• /gm) ?? []).length === 5 && r[0]!.includes("במקום") && link.includes("/deals#"), r);
+  check("today's deals", (r[0]!.match(/% הנחה/g) ?? []).length === 5 && r[0]!.includes("במקום") && link.includes("/deals#"), r);
   r = await say("מבצעים על קפה");
   check("deals about one thing", r[0]!.includes("קפה") && r[0]!.includes("₪"), r);
   r = await say("מבצעים על חד קרן");

@@ -41,16 +41,24 @@ const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price" | 
   [/^(ה?רשימה( שלי)?|מה ברשימה|תראה לי את הרשימה|תראה רשימה)$/, "show"],
   [/^כמה (זה )?(יוצא|יצא|ייצא|יעלה|עולה|עולים|הסל|הרשימה)( לי| לנו)?( (הסל|הרשימה|הכל|הכול|הקניות|הקנייה|יוצא|יוצאת|עולה))?( שלי)?$/, "total"],
   [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
-  [/^(היי|הי|הייי|שלום|אהלן|בוקר טוב|ערב טוב|צהריים טובים|hi|hello|hey|start|(תגידו ל|היי )?(מלי|מולי))$/, "hello"],
   [/^(תודה( רבה)?|תודה (מלי|מולי)|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
   [/^מחק אותי$/, "delete_me"],
   [/^כן,? למחוק$/, "confirm_delete"],
 ];
 
-export function parseMessage(text: string): Parsed {
+const GREETING = "הי+|שלום(?: לך| לכם)?|אהלן|הלו|בוקר טוב|בוקר אור|ערב טוב|לילה טוב|צהריים טובים|שבוע טוב|שבת שלום|מה נשמע|מה קורה|מה המצב|מה העניינים|מה שלומך|מה שלומכם|(?:תגידו ל)?(?:מלי|מולי)|hi+|hello|hey|start";
+const PAUSE = "[\\s,.!?…~\\-\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u200d\\ufe0f]";
+const GREETINGS = new RegExp(`^${PAUSE}*(?:(?:${GREETING})(?:${PAUSE}+|$))+`, "iu");
+
+/** "היי מלי, חלב וביצים" becomes "חלב וביצים". Empty when the whole message is a greeting. */
+export const withoutGreeting = (text: string): string => text.replace(GREETINGS, "");
+
+export function parseMessage(message: string): Parsed {
+  const text = withoutGreeting(message);
+  if (!text && message) return { intent: "hello" };
   const t = normalize(text);
   for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
-  const deals = t.match(/^(?:ה?מבצעים|מבצעי היום|מבצע|מה (?:יש )?במבצע|(?:איזה|אילו) מבצעים(?: יש)?|הנחות)(?: של)?(?: היום)?(?: (?:על |של |ב(?=\S{3}))?(.+))?$/);
+  const deals = t.match(/^(?:ה?מבצעים|מבצעי היום|מבצע|מה בהנחה|מה (?:יש )?במבצע|(?:איזה|אילו) מבצעים(?: יש)?|ה?הנחות|הנחה)(?: של)?(?: היום)?(?: (?:על |של |ב(?=\S{3}))?(.+))?$/);
   if (deals) return { intent: "deals", ...(deals[1] && { query: deals[1] }) };
   const price = t.match(/^(?:מחיר(?: של)?|כמה עולה|כמה עולים|כמה עולות|כמה זה)\s+(?:ה(?=\S{3}))?(.+)$/);
   if (price) return { intent: "price", query: price[1]! };

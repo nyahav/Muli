@@ -1,5 +1,5 @@
 import {
-  type Dish, IDEAS, MAX_SERVINGS, countItems, findExact, formatItem, factorOf, formatCooking, looksLikeRecipe, normalize, parseItems, parseRecipe, readRecipeRequest, shoppingFor, leftOut } from "@muli/core";
+  type Dish, IDEAS, MAX_SERVINGS, type Recipe, countItems, findExact, formatItem, factorOf, formatCooking, looksLikeRecipe, normalize, parseItems, parseRecipe, readRecipeRequest, shoppingFor, leftOut } from "@muli/core";
 import type pg from "pg";
 import { shekels } from "./prices.ts";
 import { type Draft, addDish, dishCost, dropDraft, planRequest, readDraft, rescale, savedRecipes, writeDraft } from "./recipes.ts";
@@ -62,7 +62,7 @@ export async function recipeChat(db: pg.PoolClient, accountId: string, message: 
     }
   }
   const own = (await savedRecipes(db, accountId)).map((r) => r.recipe);
-  if (BROWSE.test(t)) return browse(own.map((r) => r.name));
+  if (BROWSE.test(t)) return browse(db, accountId, own);
   if (looksLikeRecipe(message)) {
     const recipe = parseRecipe(message);
     if (!recipe) return { text: "ראיתי שזה מתכון, אבל לא מצאתי בו רשימת מצרכים. אפשר לשלוח רק את המצרכים?" };
@@ -127,14 +127,24 @@ async function show(db: pg.PoolClient, accountId: string, { code, dishes }: Draf
   return { text: lines.join("\n"), buttons: [{ id: `recipe:add:${code}`, title: "להוסיף לרשימה" }, { id: `recipe:no:${code}`, title: "לא עכשיו" }] };
 }
 
-function browse(own: string[]): RecipeAnswer {
-  const ideas = IDEAS.map((i) => i.recipe.name).filter((n) => !own.includes(n));
+/** Five dishes with what they cost. The rest are on the page. */
+async function browse(db: pg.PoolClient, accountId: string, own: Recipe[]): Promise<RecipeAnswer> {
+  const mine = own.slice(0, 2);
+  const ideas = IDEAS.map((i) => i.recipe).filter((r) => !own.some((o) => o.name === r.name));
   // A different handful every day.
   const day = Math.floor(Date.now() / 86_400_000);
-  const today = [0, 1, 2, 3, 4].map((i) => ideas[(day * 5 + i) % ideas.length]!).filter((n, i, all) => all.indexOf(n) === i);
+  const today = [...new Set([0, 1, 2, 3, 4].map((i) => ideas[(day * 5 + i) % ideas.length]!))].slice(0, 5 - mine.length);
+  const lines = async (recipes: Recipe[]) => {
+    const out: string[] = [];
+    for (const dish of await planRequest(db, accountId, { dishes: recipes })) {
+      const cost = await dishCost(db, accountId, [dish]);
+      out.push(`• ${title(dish)}${cost?.priced && !leftOut(cost).length ? `, בערך ${shekels(Math.round(cost.total))}` : ""}`); // no price beats half a price
+    }
+    return out.join("\n");
+  };
   return {
     page: "recipes",
-    text: [own.length && `*המתכונים שלכם:*\n${own.slice(0, 10).map((n) => `• ${n}`).join("\n")}`, `*רעיונות להיום:*\n${today.map((n) => `• ${n}`).join("\n")}`,
-      'כתבו שם של מנה ולכמה, למשל "שקשוקה ל-4", או הדביקו כאן מתכון. לכמה ימים יחד: "תכנון שבועי".'].filter(Boolean).join("\n\n"),
+    text: [mine.length && `*המתכונים שלכם:*\n${await lines(mine)}`, `🍳 *רעיונות להיום:*\n${await lines(today)}`,
+      `כתבו שם של מנה, למשל "${today[0]!.name}", ואכין רשימת קניות. אפשר גם להדביק כאן מתכון משלכם.`].filter(Boolean).join("\n\n"),
   };
 }

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Reply } from "./muli.ts";
 
 export interface Inbound { id: string; from: string; type: string; text?: string }
 
@@ -17,26 +18,27 @@ export function readInbound(payload: any, phoneNumberId: string | undefined): In
       if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
       for (const m of value?.messages ?? [])
         if (m?.id && m?.from) {
-          const tapped = m.interactive?.button_reply?.id;
+          const tapped = m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id;
           out.push({ id: m.id, from: m.from, type: tapped ? "button" : (m.type ?? "unknown"), text: tapped ?? m.text?.body });
         }
     }
   return out;
 }
 
-/** Sends the text with answer buttons or a button to the list page, or with a plain link when a button can't be used. */
-export async function sendReply(to: string, { text, link, buttons }: { text: string; link?: string; buttons?: { id: string; title: string }[] }): Promise<void> {
-  if ((link || buttons?.length) && text.length <= 1024) { // WhatsApp's limit for text above a button
+/** Sends the text with a menu, answer buttons or a button to a page, or with a plain link when a button can't be used. */
+export async function sendReply(to: string, { text, link, buttons, menu }: Reply): Promise<void> {
+  if ((link || buttons?.length || menu) && text.length <= 1024) { // WhatsApp's limit for text above a button
     const interactive = buttons?.length
       ? { type: "button", body: { text }, action: { buttons: buttons.map((reply) => ({ type: "reply", reply })) } }
-      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לפתוח את המתכונים" : link!.includes("/deals#") ? "לכל המבצעים" : link!.includes("/week#") ? "לפתוח את התוכנית" : "לפתוח את הרשימה", url: link } } };
+      : menu ? { type: "list", body: { text }, action: { button: menu.button, sections: [{ rows: menu.rows }] } }
+      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לכל המתכונים" : link!.includes("/deals#") ? "לכל המבצעים" : link!.includes("/week#") ? "לפתוח את התוכנית" : "לפתוח את הרשימה", url: link } } };
     try {
       return await send(to, { type: "interactive", interactive });
     } catch (e) {
       console.error("Button message refused, sending a plain link:", e instanceof Error ? e.message : e);
     }
   }
-  const tail = link ? `\n\nהרשימה בדף: ${link}` : "";
+  const tail = link ? `\n\nלדף: ${link}` : "";
   await send(to, { type: "text", text: { body: text.slice(0, 4096 - tail.length) + tail } });
 }
 

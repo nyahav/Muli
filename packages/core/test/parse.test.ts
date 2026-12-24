@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Basket, type Op, applyOp, formatList, parseMessage, readOps } from "../src/index.ts";
+import { type Basket, type Op, applyOp, formatList, parseMessage, withoutGreeting, readOps } from "../src/index.ts";
 
 const add = (text: string) => {
   const p = parseMessage(text);
@@ -68,11 +68,19 @@ test("page changes can be repeated safely, and never touch another basket", () =
 test("greets by the new name and the old one", () => {
   for (const t of ["מלי", "היי מלי", "תגידו למלי", "היי מולי"]) assert.equal(parseMessage(t).intent, "hello", t);
 });
+test("a greeting alone says hello, and otherwise only the rest counts", () => {
+  for (const t of ["היי", "הייייי", "שלום", "מה נשמע מלי", "מה נשמע מלי?", "היי, מה קורה? 👋🏽", "שלום מלי!", "בוקר טוב מלי", "Hi"]) assert.equal(parseMessage(t).intent, "hello", t);
+  const p = parseMessage("היי מלי, חלב 2 וביצים");
+  assert.deepEqual(p.intent === "add" && p.items.map((i) => i.name), ["חלב", "ביצים"]);
+  assert.deepEqual(parseMessage("היי, מבצעים"), { intent: "deals" });
+  assert.equal(withoutGreeting("היסטמין"), "היסטמין");
+  assert.equal(withoutGreeting("חלב, שלום"), "חלב, שלום");
+});
 test("final letters in commands", () => {
   for (const t of ["תוסיף חלב", "תוסיפי חלב", "תוסיפו חלב", "תקני חלב"]) { const p = parseMessage(t); assert.equal(p.intent === "add" && p.items[0]!.name, "חלב", t); }
 });
 test("deals", () => {
-  for (const t of ["מבצעים", "מבצעי היום", "מה במבצע?", "איזה מבצעים יש היום"]) assert.deepEqual(parseMessage(t), { intent: "deals" }, t);
+  for (const t of ["מבצעים", "מבצעי היום", "מה במבצע?", "איזה מבצעים יש היום", "הנחות", "ההנחות", "הנחות היום", "מה בהנחה היום?"]) assert.deepEqual(parseMessage(t), { intent: "deals" }, t);
   for (const t of ["מבצעים על קפה", "מבצע על קפה"]) assert.deepEqual(parseMessage(t), { intent: "deals", query: "קפה" }, t);
 });
 test("remove", () => {

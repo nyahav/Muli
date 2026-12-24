@@ -1,12 +1,23 @@
-import { type ParsedItem, type Product, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, priceNow, promoText, readSupplier, withSupplier } from "@muli/core";
+import { type ParsedItem, type Product, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, priceNow, promoText, readSupplier, withSupplier, withoutGreeting } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
 import { activeBasketId, addItems, choose, finishBasket, places, readBasket, setSuppliers } from "./basket.ts";
-import { someDeals } from "./deals.ts";
+import { loadDeals, someDeals } from "./deals.ts";
 import { type RecipeAnswer, recipeButton, recipeChat } from "./recipe-chat.ts";
 import { takeOffByName } from "./recipes.ts";
 import { weekButton, weekChat } from "./week-chat.ts";
 import { HOME_BRANCH, formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
+
+/** The tappable menu. Choosing a row works exactly like writing its words. */
+const MENU: Record<string, { say: string; title: string; description: string }> = {
+  list: { say: "הרשימה", title: "הרשימה שלי", description: "מה חסר בבית, מסודר לפי מחלקות" },
+  deals: { say: "מבצעים", title: "מבצעי היום", description: "ההנחות הגדולות היום, וקישור לכולן" },
+  recipes: { say: "מתכונים", title: "מתכונים", description: "רעיונות לארוחה, והמתכונים שלכם" },
+  week: { say: "תוכנית שבועית", title: "התפריט השבועי", description: "ארוחות לכל השבוע, ומה צריך לקנות" },
+  total: { say: "כמה יוצא", title: "כמה יוצא הסל?", description: "המחיר ביוחננוף, לפני שיוצאים" },
+  help: { say: "עזרה", title: "מה עוד אפשר?", description: "כל מה שאפשר לכתוב לי" },
+};
+const menu: Reply["menu"] = { button: "לתפריט", rows: Object.entries(MENU).map(([id, { title, description }]) => ({ id: `menu:${id}`, title, description })) };
 
 const HELLO = "היי, אני מלי. עגלה עם ראש על הגלגלים 🛒";
 const HELP = `*מה אפשר לכתוב לי:*
@@ -24,8 +35,8 @@ const HELP = `*מה אפשר לכתוב לי:*
 • "מחק אותי"`;
 
 export interface Incoming { type: string; body: string | null }
-/** WhatsApp allows either a link button or up to three answer buttons, not both. */
-export interface Reply { text: string; link?: string; buttons?: { id: string; title: string }[] }
+/** WhatsApp allows one of these in a message: a link button, up to three answer buttons, or a menu. */
+export interface Reply { text: string; link?: string; buttons?: { id: string; title: string }[]; menu?: { button: string; rows: { id: string; title: string; description: string }[] } }
 
 /** Handles everything one person sent together and returns a single reply. */
 export async function respond(db: pg.PoolClient, accountId: string, isNew: boolean, messages: Incoming[]): Promise<Reply> {
@@ -35,7 +46,7 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
   let showList = false;
   let showTotal = false;
   let recipe: RecipeAnswer | undefined;
-  let deals = false;
+  let deals = false, hello = false, showMenu = false;
   /** Handles the recipe part of a message, and returns true when nothing is left for the list. */
   const useRecipe = async (answer: RecipeAnswer | undefined) => {
     if (!answer) return false;
@@ -50,7 +61,9 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     if (items.length) listChanged = true;
   };
 
-  for (const m of messages) {
+  for (const sent of messages) {
+    const row = sent.type === "button" ? MENU[sent.body?.match(/^menu:(\w+)$/)?.[1] ?? ""] : undefined;
+    const m: Incoming = row ? { type: "text", body: row.say } : sent;
     if (m.type === "button" && await useRecipe(await recipeButton(db, accountId, m.body ?? "") ?? await weekButton(db, accountId, m.body ?? ""))) continue;
     if (m.type === "button") {
       showTotal = true;
@@ -62,11 +75,12 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
       parts.push("אני קורא רק טקסט בינתיים. אפשר לכתוב?");
       continue;
     }
-    const body = m.body.slice(0, 4000);
+    const body = withoutGreeting(m.body.slice(0, 4000));
+    if (!body) { hello = true; continue; }
     const place = await supplierReply(db, accountId, body);
     if (place) { parts.push(place.text); showList ||= place.showList; continue; }
     if (await useRecipe(await weekChat(db, accountId, body) ?? await recipeChat(db, accountId, body))) continue;
-    const p = parseMessage(m.body.slice(0, 4000));
+    const p = parseMessage(body);
     switch (p.intent) {
       case "add": await add(p.items); break;
       case "remove": {
@@ -84,8 +98,8 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
         await finishBasket(db, accountId, await activeBasketId(db, accountId), false);
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
         break;
-      case "help": parts.push(HELP); break;
-      case "hello": if (!isNew) parts.push("היי! מה חסר בבית?"); break;
+      case "help": parts.push(HELP); showMenu = true; break;
+      case "hello": hello = true; break;
       case "thanks": parts.push("בכיף."); break;
       case "delete_me": parts.push('כל המידע שלך יימחק, ואי אפשר לשחזר אותו. לאישור כתבו "כן, למחוק".'); break;
       case "confirm_delete":
@@ -118,11 +132,30 @@ export async function respond(db: pg.PoolClient, accountId: string, isNew: boole
     buttons = total.buttons;
     link ??= await createLink(db, accountId);
   }
+  if (hello && !parts.length) return { text: await welcome(db, accountId, isNew), menu };
   if (isNew) {
     parts.unshift(HELLO);
-    parts.push(listChanged ? 'כתבו "תפריט" כדי לראות מה עוד אני יודע.' : "כתבו לי 3 דברים שחסרים בבית.");
-  }
-  return { text: [...new Set(parts)].join("\n\n") || 'לא הבנתי. כתבו לי מה חסר, או "תפריט".', link, buttons };
+    parts.push('כתבו "תפריט" כדי לראות מה עוד אני יודע.');
+  } else if (hello) parts.unshift("היי!");
+  if (!parts.length) { parts.push("לא הבנתי. כתבו לי מה חסר, או בחרו מהתפריט."); showMenu = true; }
+  return { text: [...new Set(parts)].join("\n\n"), link, buttons, ...(showMenu && !link && !buttons && { menu }) };
+}
+
+/** The answer to "היי": who Muli is, and what there is to do. */
+async function welcome(db: pg.PoolClient, accountId: string, isNew: boolean): Promise<string> {
+  const left = (await readBasket(db, accountId)).items.filter((i) => !i.checked).length;
+  const deals = await loadDeals().then((d) => d.length, () => 0); // without prices, still say hello
+  return [
+    isNew ? "*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים. אני דואג שהבית יהיה מלא ושהקנייה תהיה פשוטה." : `*היי, איזה כיף שחזרתם!* 🛒\n${left ? `ברשימה שלכם: ${countItems(left)}.` : "הרשימה שלכם ריקה כרגע."}`,
+    [
+      '📝 *רשימת קניות:* כתבו מה חסר, למשל "חלב 2, ביצים ועגבניות", ואני אסדר.',
+      '💰 *מחיר הסל:* "כמה יוצא", ותדעו לפני שיוצאים.',
+      `🏷️ *מבצעים:* ${deals ? `${deals.toLocaleString("en")} מבצעים היום ביוחננוף.` : "מה בהנחה היום ביוחננוף."}`,
+      '🍳 *מתכונים:* "שקשוקה ל-4", והמצרכים ברשימה.',
+      "📅 *תפריט שבועי:* מה אוכלים השבוע, ומה לקנות.",
+    ].join("\n"),
+    "במה נתחיל? אפשר לבחור מהתפריט, או פשוט לכתוב לי מה חסר.",
+  ].join("\n\n");
 }
 
 async function removeItems(db: pg.PoolClient, accountId: string, items: ParsedItem[]) {
@@ -197,13 +230,13 @@ async function supplierReply(db: pg.PoolClient, accountId: string, body: string)
 }
 
 async function dealsReply(db: pg.PoolClient, query?: string): Promise<string> {
-  const deals = await someDeals(query, query ? 6 : 5);
+  const deals = await someDeals(query, 5);
   if (!deals.length) return query ? `לא מצאתי היום מבצע על ${query}.` : "אין לי כרגע מבצעים להציג.";
   const lines = deals.map((d) => {
     const p = d.products[0]!, kilo = p.weighted ? ' לק"ג' : "";
-    return `• ${d.name}: *${p.promo!.qty === 1 ? shekels(p.promo!.total) + kilo : promoText(p)}*, במקום ${shekels(p.price)}${kilo || (p.promo!.qty === 1 ? "" : " ליחידה")}${p.promo!.qty === 1 && p.promo!.limit ? ` (${promoText(p)})` : ""}`;
+    return `*${d.name}*\n${p.promo!.qty === 1 ? shekels(p.promo!.total) + kilo : promoText(p)} במקום ${shekels(p.price)}${kilo || (p.promo!.qty === 1 ? "" : " ליחידה")}, ${Math.round(d.off * 100)}% הנחה${p.promo!.qty === 1 && p.promo!.limit ? ` (${promoText(p)})` : ""}`;
   });
-  return [`*${query ? `מבצעים על ${query}` : "מבצעי היום"}, יוחננוף אור יהודה:*`, ...lines, `לפי המחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`].join("\n");
+  return [`🏷️ *${query ? `מבצעים על ${query}` : "מבצעי היום"}, יוחננוף אור יהודה*`, ...lines, `לפי המחירים מ-${await pricesAsOf(db)}. המחיר הקובע הוא בקופה.`].join("\n\n");
 }
 
 async function priceReply(db: pg.PoolClient, query: string): Promise<string> {
