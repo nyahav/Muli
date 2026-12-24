@@ -1,12 +1,11 @@
 "use client";
 
 import { type Deal, type Product, formatSize, promoText, shortDate } from "@muli/core";
-import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { DealsState } from "../../lib/deals.ts";
 import { Logo } from "../logo.tsx";
 import { openLink } from "../open-link.ts";
-import { PriceTag, shekels } from "../parts.tsx";
+import { Back, PriceTag, shekels } from "../parts.tsx";
 
 type Filter = { department?: string; words?: string };
 type Added = Record<string, "busy" | "done" | "failed">;
@@ -61,7 +60,7 @@ export function Deals() {
       <header>
         <Logo />
         <h1>מבצעי היום</h1>
-        <Link className="quiet link" href="/l">לרשימה</Link>
+        <Back />
       </header>
       <main>
         <form className="add" role="search" onSubmit={(e: FormEvent) => { e.preventDefault(); show({ words: text.trim() || undefined }); }}>

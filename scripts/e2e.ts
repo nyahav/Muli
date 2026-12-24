@@ -65,7 +65,7 @@ try {
   }
   await say("מחק אותי", "כן, למחוק");
   r = await say("היי, חלב 2, ביצים ועגבניות");
-  check("first message welcomes and lists", r.length === 1 && r[0]!.includes("אני מלי") && r[0]!.includes("3 פריטים") && r[0]!.includes("חלב × 2"), r);
+  check("first message welcomes and lists", r.length === 1 && r[0]!.includes("אני מלי") && r[0]!.includes("3 פריטים") && r[0]!.includes("חלב × 2") && r[0]!.includes("🥛 *חלב וביצים*"), r);
   r = await say("לחם", "2 קילו מלפפונים", "חלב");
   check("burst gets one reply", r.length === 1 && r[0]!.includes("5 פריטים") && r[0]!.includes("כבר ברשימה: חלב"), r);
   const id = randomUUID(), n = replies.length;
@@ -218,7 +218,7 @@ try {
   r = await say("כמה יוצא");
   check("the total is only the supermarket", r[0]!.includes("בלי מה שקונים בירקן") && Number(/([\d.]+) ₪/.exec(r[0]!)![1]) < everything, r);
   r = await say("רשימה לירקן");
-  check("a clean list to pass on", r[0] === "*ירקן*\n• עגבניות × 3", r);
+  check("a clean list to pass on", r[0] === "🥕 *ירקן*\n• עגבניות × 3", r);
   r = await say("שקשוקה ל-4");
   check("recipe price leaves the greengrocer out", r[0]!.includes("מה שקונים בירקן"), r);
   await say("לא");

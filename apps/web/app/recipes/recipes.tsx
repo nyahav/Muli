@@ -1,13 +1,12 @@
 "use client";
 
 import { type Dish, IDEAS, MAX_SERVINGS, type Recipe, type Total, countItems, dishKey, factorOf, formatCooking, normalize, parseRecipe, planDish, recipeText, leftOut } from "@muli/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { RecipesState } from "../../lib/recipes.ts";
 import { Logo } from "../logo.tsx";
 import { openLink } from "../open-link.ts";
-import { PriceTag } from "../parts.tsx";
+import { Back, PriceTag } from "../parts.tsx";
 
 type Screen = { show: "all" } | { show: "dish"; recipe: Recipe; id?: string } | { show: "write"; text: string; id?: string };
 const WHOLE = 8; // a cake stays a whole cake
@@ -102,7 +101,7 @@ function All({ state, trouble, open, takeOff }: { state: RecipesState; trouble: 
   );
   return (
     <div className="page">
-      <header><Logo /><h1>מתכונים</h1><Link className="quiet link" href="/l">לרשימה</Link></header>
+      <header><Logo /><h1>מתכונים</h1><Back /></header>
       {trouble}
       <main>
         <div className="add">
@@ -150,7 +149,7 @@ function DishScreen({ recipe, servings: start, trouble, onAdd, onEdit, onDelete 
   return (
     <div className="page">
       <header>
-        <button className="quiet" onClick={() => history.back()}>חזרה</button>
+        <Back onClick={() => history.back()} />
         <h1>{recipe.name}</h1>
         {total && total.priced > 0 && <PriceTag price={total.total} deal about={total.about} />}
       </header>
@@ -206,7 +205,7 @@ function Write({ start, trouble, onRead }: { start: string; trouble: React.React
   };
   return (
     <form className="page" onSubmit={submit}>
-      <header><button type="button" className="quiet" onClick={() => history.back()}>חזרה</button><h1>{start ? "עריכת מתכון" : "מתכון חדש"}</h1></header>
+      <header><Back onClick={() => history.back()} /><h1>{start ? "עריכת מתכון" : "מתכון חדש"}</h1></header>
       {trouble}
       <main>
         <label className="note above" htmlFor="recipe">שם המתכון בשורה הראשונה, ואחריו מצרך בכל שורה. אפשר להדביק מתכון שלם.</label>

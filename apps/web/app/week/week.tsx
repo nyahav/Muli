@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { WeekState } from "../../lib/week.ts";
 import { Logo } from "../logo.tsx";
 import { openLink } from "../open-link.ts";
-import { PriceTag } from "../parts.tsx";
+import { Back, PriceTag } from "../parts.tsx";
 
 type PlannedDay = WeekState["days"][number];
 type Send = (body: object) => Promise<boolean>;
@@ -62,7 +62,7 @@ export function Week() {
       <header>
         <Logo />
         <h1>השבוע</h1>
-        {total && total.priced > 0 ? <PriceTag price={total.total} deal about={total.about} /> : <Link className="quiet link" href="/l">לרשימה</Link>}
+        <Back />
       </header>
       <p className="status" role="status">{failed && "לא הצלחתי לשמור. בדקו את החיבור ונסו שוב."}</p>
       <main>
@@ -73,7 +73,12 @@ export function Week() {
             <button className="primary offer" disabled={busy} onClick={() => void send({ type: "fill" })}>להציע ארבע ארוחות</button>
           </section>
         )}
-        {total && total.priced > 0 && <p className="note above">המחיר הוא לכל האריזות שצריך לקנות{without.length > 0 && `, בלי ${without.join(", ")}`}.</p>}
+        {total && total.priced > 0 && (
+          <div className="sum">
+            <PriceTag price={total.total} deal about={total.about} />
+            <p className="note">המחיר הוא לכל האריזות שצריך לקנות{without.length > 0 && `, בלי ${without.join(", ")}`}.</p>
+          </div>
+        )}
         <section>
           <ul>{days.map((d) => (
             <DayRow key={d.date} day={d} own={own} busy={busy} send={send} open={open === d.date} toggle={() => setOpen(open === d.date ? undefined : d.date)} />

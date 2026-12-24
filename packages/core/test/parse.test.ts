@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Basket, type Op, applyOp, formatList, parseMessage, withoutGreeting, readOps } from "../src/index.ts";
+import { type Basket, type Op, applyOp, formatList, DEPARTMENTS, parseMessage, withoutGreeting, readOps } from "../src/index.ts";
 
 const add = (text: string) => {
   const p = parseMessage(text);
@@ -76,6 +76,10 @@ test("a greeting alone says hello, and otherwise only the rest counts", () => {
   assert.equal(withoutGreeting("היסטמין"), "היסטמין");
   assert.equal(withoutGreeting("חלב, שלום"), "חלב, שלום");
 });
+test("every department has its own emoji in the list", () => {
+  const heads = DEPARTMENTS.map((department) => formatList([{ name: "x", department, quantity: 1, unit: "unit", optional: false }]).split(" ")[0]);
+  assert.equal(new Set(heads).size, DEPARTMENTS.length);
+});
 test("final letters in commands", () => {
   for (const t of ["תוסיף חלב", "תוסיפי חלב", "תוסיפו חלב", "תקני חלב"]) { const p = parseMessage(t); assert.equal(p.intent === "add" && p.items[0]!.name, "חלב", t); }
 });
@@ -90,5 +94,5 @@ test("remove", () => {
   }
 });
 test("list is grouped by department", () => {
-  assert.equal(formatList(add('חלב 2, 2 ק"ג עגבניות')), '*ירקות ופירות*\n• עגבניות, 2 ק"ג\n\n*חלב וביצים*\n• חלב × 2');
+  assert.equal(formatList(add('חלב 2, 2 ק"ג עגבניות')), '🥕 *ירקות ופירות*\n• עגבניות, 2 ק"ג\n\n🥛 *חלב וביצים*\n• חלב × 2');
 });

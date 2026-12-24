@@ -33,7 +33,7 @@ test("the page moves items at once, and back", () => {
   assert.deepEqual(at(), { עגבניות: "ירקן", חלב: undefined, מלפפונים: "ירקן" });
   go({ type: "place", key: "עגבניות", supplier: null } as never);
   assert.equal(at()["עגבניות"], undefined);
-  assert.equal(formatList(b.items), "*ירקות ופירות*\n• עגבניות\n\n*חלב וביצים*\n• חלב\n\n*ירקן*\n• מלפפונים");
+  assert.equal(formatList(b.items), "🥕 *ירקות ופירות*\n• עגבניות\n\n🥛 *חלב וביצים*\n• חלב\n\n🥕 *ירקן*\n• מלפפונים");
   go({ type: "supplier", supplier: grocer, on: false } as never);
   assert.ok(b.items.every((i) => !i.supplier));
 });

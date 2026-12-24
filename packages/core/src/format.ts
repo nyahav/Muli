@@ -1,4 +1,4 @@
-import { DEPARTMENTS } from "./catalog.ts";
+import { DEPARTMENTS, OTHER } from "./catalog.ts";
 import type { Unit } from "./parse.ts";
 
 export interface ListItem { name: string; department: string; quantity: number; unit: Unit; optional: boolean; supplier?: string }
@@ -30,6 +30,12 @@ export function formatItem(i: ListItem): string {
   return `• ${i.name}${amount && (i.unit === "unit" || i.unit === "piece" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}`;
 }
 
+/** So each part of the list is easy to spot in a chat. */
+const EMOJI: Record<string, string> = {
+  "ירקות ופירות": "🥕", "חלב וביצים": "🥛", "לחם ומאפים": "🍞", "בשר, עוף ודגים": "🍗", מזווה: "🥫", סלטים: "🥗", קפואים: "🧊",
+  "חטיפים ומתוקים": "🍫", שתייה: "🧃", "ניקיון ובית": "🧽", "טיפוח ותינוקות": "🧴", חיות: "🐾", [OTHER]: "🛒",
+};
+
 export function formatList(items: ListItem[]): string {
   const suppliers = [...new Set(items.flatMap((i) => i.supplier ?? []))];
   return [
@@ -37,7 +43,7 @@ export function formatList(items: ListItem[]): string {
     ...suppliers.map((s) => [s, items.filter((i) => i.supplier === s)] as const),
   ]
     .filter(([, list]) => list.length)
-    .map(([d, list]) => `*${d}*\n${list.map(formatItem).join("\n")}`)
+    .map(([d, list]) => `${EMOJI[list[0]!.department] ?? EMOJI[OTHER]} *${d}*\n${list.map(formatItem).join("\n")}`)
     .join("\n\n");
 }
 
