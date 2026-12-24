@@ -6,12 +6,15 @@ import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = 3999, SECRET = "e2e-secret", PHONE = "15550001111", hook = `http://localhost:${PORT}/api/wa/webhook`;
-const replies: string[] = [];
+const replies: string[] = [], reads: { id: string; typing: boolean; at: number }[] = [];
+let repliedAt = 0;
 let link = "", buttons: string[] = [], rows: { id: string; title: string; description: string }[] = [], sent: any;
 const fake = createServer((req, res) => {
   let b = "";
   req.on("data", (d) => (b += d)).on("end", () => { 
     const m = JSON.parse(b);
+    if (m.status === "read") { reads.push({ id: m.message_id, typing: m.typing_indicator?.type === "text", at: Date.now() }); return void res.end("{}"); }
+    repliedAt = Date.now();
     if (m.interactive?.type === "cta_url") link = m.interactive.action.parameters.url;
     sent = m.interactive;
     rows = m.interactive?.action.sections?.[0].rows ?? [];
@@ -61,7 +64,7 @@ try {
   for (const [word, page] of [["מבצעים", "/deals#"], ["הנחות", "/deals#"], ["מתכונים", "/recipes#"], ["היי מלי, מתכונים", "/recipes#"]]) {
     link = "";
     r = await say(word!);
-    check(`"${word}" gives five and a link`, link.includes(page!) && (page === "/deals#" ? r[0]!.match(/% הנחה/g) : r[0]!.match(/^• /gm))?.length === 5 && sent.body.text.length <= 1024, [r, link]);
+    check(`"${word}" gives five and a link`, link.includes(page!) && (page === "/deals#" ? r[0]!.match(/% הנחה/g) : r[0]!.match(/^.+ ל-\d+(, בערך .*)?$/gm))?.length === 5 && sent.body.text.length <= 1024, [r, link]);
   }
   await say("מחק אותי", "כן, למחוק");
   r = await say("היי, חלב 2, ביצים ועגבניות");
@@ -70,6 +73,11 @@ try {
   check("burst gets one reply", r.length === 1 && r[0]!.includes("5 פריטים") && r[0]!.includes("כבר ברשימה: חלב"), r);
   const id = randomUUID(), n = replies.length;
   await post("במבה", id); await post("במבה", id); await sleep(2500);
+  check("a text shows typing before the answer", reads.some((x) => x.id === id && x.typing && x.at <= repliedAt), reads.at(-1));
+  const tapAt = Date.now();
+  await say("menu:list");
+  check("a tap is answered without waiting", repliedAt - tapAt < 700 && reads.at(-1)?.typing === false, repliedAt - tapAt);
+  replies.pop();
   check("repeated webhook answered once", replies.length === n + 1, replies.slice(n));
   r = await say("תוריד את החלב");
   check("remove", r[0]!.includes("הורדתי: חלב") && r[0]!.includes("5 פריטים"), r);
@@ -92,7 +100,7 @@ try {
   check("page changes saved once", after.items.length === 6 && after.items.filter((i: { checked: boolean }) => i.checked).length === 1, after);
   check("bad change refused", (await send("/api/basket", { ops: [{ type: "remove" }] }, cookie)).status === 400);
   r = await say("הרשימה");
-  check("WhatsApp shows page changes", r[0]!.includes("אורז × 2") && r[0]!.includes("כבר בעגלה: 1") && !r[0]!.includes("• לחם"), r);
+  check("WhatsApp shows page changes", r[0]!.includes("אורז × 2") && r[0]!.includes("כבר בעגלה: 1") && !/^לחם/m.test(r[0]!), r);
   const next = await (await send("/api/basket", { ops: [{ basketId: basket.id, type: "finish", carry: true }] }, cookie)).json();
   check("finish carries what is left", next.id !== basket.id && next.items.length === 5, next);
   const milk = await fetch(`${site}/api/prices?q=${encodeURIComponent("חלב")}`, { headers: { cookie } });
@@ -124,20 +132,20 @@ try {
   check("never asks the same thing twice", !r[0]!.includes("איזה מהם") && /: [\d.]+ ₪/.test(r[0]!), r);
   await say("סל חדש", "עגבניות 3");
   r = await say("שקשוקה ל-2");
-  check("recipe asks before adding", r[0]!.includes("*שקשוקה ל-2*") && r[0]!.includes("• 4 ביצים") && /יש בבית:.*שמן זית/.test(r[0]!) && r[0]!.includes("₪") && buttons.length === 2, r);
+  check("recipe asks before adding", r[0]!.includes("*שקשוקה ל-2*") && r[0]!.includes("4 ביצים") && /יש בבית:.*שמן זית/.test(r[0]!) && r[0]!.includes("₪") && buttons.length === 2, r);
   const stale = buttons[0]!;
   r = await say("יש ביצים ובצל");
-  check("leaves out what is at home", !r[0]!.includes("4 ביצים") && !r[0]!.includes("1 בצל") && r[0]!.includes("• 4 עגבניות"), r);
+  check("leaves out what is at home", !r[0]!.includes("4 ביצים") && !r[0]!.includes("1 בצל") && r[0]!.includes("4 עגבניות"), r);
   r = await say("אין שמן זית");
-  check("adds what ran out", r[0]!.includes("• 1½ כפות שמן זית") && !/יש בבית:.*שמן זית/.test(r[0]!), r);
+  check("adds what ran out", r[0]!.includes("1½ כפות שמן זית") && !/יש בבית:.*שמן זית/.test(r[0]!), r);
   await say("יש שמן זית");
   r = await say("ל-4");
-  check("more people, same answers", r[0]!.includes("שקשוקה ל-4") && r[0]!.includes("• 8 עגבניות") && !r[0]!.includes("8 ביצים"), r);
+  check("more people, same answers", r[0]!.includes("שקשוקה ל-4") && r[0]!.includes("8 עגבניות") && !r[0]!.includes("8 ביצים"), r);
   r = await say(stale);
   check("old button does nothing", r[0]!.includes("כבר לא בתוקף"), r);
   r = await say(buttons[0] ?? "כן");
   r = r[0]!.includes("הוספתי") ? r : await say("כן");
-  check("recipe joins the list", r[0]!.includes("הוספתי את המצרכים לשקשוקה") && r[0]!.includes("• עגבניות × 11"), r);
+  check("recipe joins the list", r[0]!.includes("הוספתי את המצרכים לשקשוקה") && r[0]!.includes("עגבניות × 11"), r);
   r = await say("תוריד את השקשוקה");
   check("removing it keeps their own items", r[0]!.includes("עגבניות × 3") && r[0]!.includes("פריט אחד"), r);
   r = await say("בשישי דגים מרוקאים, חלה וסלט גזר, ל-4");
@@ -145,10 +153,10 @@ try {
   r = await say("לא עכשיו");
   check("no means no", r[0]!.includes("לא הוספתי"), r);
   r = await say("עוגיות של סבתא\nל-6 מנות\nמצרכים:\n2 כוסות קמח\n200 גרם חמאה\nחצי כוס סוכר\nאופן ההכנה:\nמערבבים ואופים");
-  check("pasted recipe", r[0]!.includes("עוגיות של סבתא ל-6") && r[0]!.includes("• 200 גרם חמאה"), r);
+  check("pasted recipe", r[0]!.includes("עוגיות של סבתא ל-6") && r[0]!.includes("200 גרם חמאה"), r);
   await say("כן");
   r = await say("מתכונים");
-  check("recipe is remembered", r[0]!.includes("• עוגיות של סבתא") && link.includes("/recipes#"), r);
+  check("recipe is remembered", r[0]!.includes("עוגיות של סבתא") && link.includes("/recipes#"), r);
   r = await say("עוגיות של סבתא");
   check("saved recipe by name", r[0]!.includes("עוגיות של סבתא ל-6"), r);
   r = await say("מתכון לסופלה");
@@ -166,7 +174,7 @@ try {
   check("taking it off clears its items", !gone.items.some((i: { key: string }) => i.key === "חמאה") && gone.items.some((i: { key: string }) => i.key === "חלה"), gone);
   await say("סל חדש", "עגבניות 3");
   r = await say("תכנון שבועי");
-  const lines = (t: string) => t.split("\n").filter((l) => /^• (ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת) /.test(l));
+  const lines = (t: string) => t.split("\n").filter((l) => /^(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת) /.test(l));
   check("suggests four dinners", lines(r[0]!).length === 4 && r[0]!.includes("₪") && buttons.length === 3, r);
   const before = lines(r[0]!);
   r = await say(buttons[1]!);
@@ -181,15 +189,15 @@ try {
   r = await say("יש בצל");
   check("home applies to the week", /יש בבית:.*בצל/.test(r[0]!), r);
   r = await say("כן");
-  check("the same dish twice is added up", r[0]!.includes("ל-2 ארוחות") && r[0]!.includes("• עגבניות × 19") && r[0]!.includes("• ביצים × 16") && !r[0]!.includes("• בצל"), r);
+  check("the same dish twice is added up", r[0]!.includes("ל-2 ארוחות") && r[0]!.includes("עגבניות × 19") && r[0]!.includes("ביצים × 16") && !/^בצל/m.test(r[0]!), r);
   r = await say("תוכנית שבועית");
   check("a listed plan isn't added again", r[0]!.includes("כבר נוספו לרשימה") && link.includes("/week#") && !buttons.length, r);
   r = await say("בלי שלישי");
   check("dropping a day tells the list", r[0]!.includes("הורדתי מהרשימה את המצרכים לשקשוקה"), r);
   r = await say("הרשימה");
-  check("only that day came off", r[0]!.includes("• עגבניות × 11") && r[0]!.includes("• ביצים × 8"), r);
+  check("only that day came off", r[0]!.includes("עגבניות × 11") && r[0]!.includes("ביצים × 8"), r);
   r = await say("חלב");
-  check("groceries still work during a plan", r[0]!.includes("• חלב"), r);
+  check("groceries still work during a plan", r[0]!.includes("חלב"), r);
   const api = async (body: object) => { const x = await send("/api/week", body, cookie); return [x.status, await x.json()]; };
   const [, w0] = await api({ type: "fill" });
   check("week page fills to four", w0.days.length === 7 && w0.days.filter((d: { dish: unknown }) => d.dish).length === 4 && w0.total.total > 0, w0);
@@ -214,11 +222,11 @@ try {
   const everything = Number(/([\d.]+) ₪/.exec(r[0]!)![1]);
   check("no suppliers, no trace of them", !r[0]!.includes("שקונים"), r);
   r = await say("אנחנו קונים ירקות ופירות אצל הירקן");
-  check("supplier takes its department", r[0]!.includes("רשמתי: ירקות ופירות בירקן") && /\*ירקן\*\n• עגבניות × 3/.test(r[0]!) && !r[0]!.includes("*ירקות ופירות*"), r);
+  check("supplier takes its department", r[0]!.includes("רשמתי: ירקות ופירות בירקן") && /\*ירקן\*\nעגבניות × 3/.test(r[0]!) && !r[0]!.includes("*ירקות ופירות*"), r);
   r = await say("כמה יוצא");
   check("the total is only the supermarket", r[0]!.includes("בלי מה שקונים בירקן") && Number(/([\d.]+) ₪/.exec(r[0]!)![1]) < everything, r);
   r = await say("רשימה לירקן");
-  check("a clean list to pass on", r[0] === "🥕 *ירקן*\n• עגבניות × 3", r);
+  check("a clean list to pass on", r[0] === "🥕 *ירקן*\nעגבניות × 3", r);
   r = await say("שקשוקה ל-4");
   check("recipe price leaves the greengrocer out", r[0]!.includes("מה שקונים בירקן"), r);
   await say("לא");
@@ -252,6 +260,17 @@ try {
   b = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
   const got = b.items.filter((i: { product?: { id: string } }) => i.product?.id === pick.id);
   check("once, in the deal's amount, at the supermarket", got.length === 1 && !got[0].supplier && got[0].quantity >= pick.promo.qty, b);
+  const found = await (await fetch(`${site}/api/prices?all=1&q=${encodeURIComponent("חלב")}`, { headers: { cookie } })).json();
+  const coconut = found.products.find((p: { name: string }) => p.name.includes("קוקוס")) ?? (await (await fetch(`${site}/api/prices?all=1&q=${encodeURIComponent("חלב קוקוס")}`, { headers: { cookie } })).json()).products[0];
+  check("search finds many kinds of milk", found.count > 12 && found.products.length <= 40 && coconut?.name.includes("קוקוס"), found);
+  const join = { type: "product", product: coconut, basketId: b.id };
+  b = await (await send("/api/basket", { ops: [join, join] }, cookie)).json();
+  check("a search result joins once, priced", b.items.filter((i: { product?: { id: string } }) => i.product?.id === coconut.id).length === 1, b);
+  const size = b.items.length;
+  r = await say("כלום,מה המבצעים?");
+  b = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
+  check("a question isn't a grocery", r[0]!.includes("מבצעי היום") && b.items.length === size, r);
+  check("no bullets, so Hebrew starts at the right edge", replies.every((x) => !/^[•*-] /m.test(x)));
   r = await say("הכול בסופר");
   check("back to one store", r[0]!.includes("הכול בסופר") && r[0]!.includes("*ירקות ופירות*") && !r[0]!.includes("*ירקן*"), r);
   await say("מחק אותי");

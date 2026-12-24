@@ -19,6 +19,7 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 | `npm run check:deals` | Lists today's deals by department |
 | `npm run wa:picture` | Sets the bot's WhatsApp profile picture to the logo |
 | `npm run check:products` | Lists the product Muli picks for every everyday item |
+| `npm run server` | Moves Muli to a server and looks after it. See `infra/README.md` |
 
 ## Layout
 
@@ -26,10 +27,13 @@ Needs Docker Desktop, Node 24+ and uv. Copy `.env.example` to `.env.local` and f
 - `packages/core`: reads Hebrew lists, sorts them by department. No AI
 - `services/prices`: Python, official Yochananof files into Postgres
 - `db/migrations`: numbered database changes
+- `infra`: the server: containers, https, backups
 
 Prices come from the portal linked on [gov.il](https://www.gov.il/he/pages/cpfta_prices_regulations).
 It keeps about three days of files, so gaps longer than that lose price history.
 
-On the main computer, the Windows task "Muli daily prices" runs `scripts/daily-prices.ps1` at 07:00, or as soon
-as possible after that. Its log is `data/prices.log`. The task needs a Python that Windows can see outside other
-apps, so the one in `.python/` was installed with `UV_PYTHON_INSTALL_DIR` set to that folder.
+Muli lives on a server, which downloads prices by itself every morning. See `infra/README.md`.
+
+On the main computer, the Windows task "Muli daily backup" runs `scripts/daily-backup.ps1` at 09:00, or as soon as
+possible after that. It brings a backup to `data/server-backups` and writes to `data/backup.log`.
+The older task "Muli daily prices" (`scripts/daily-prices.ps1`) is off. Turn it on only if Muli runs on this computer again.

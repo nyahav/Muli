@@ -70,6 +70,17 @@ export function options(shelf: Listed[], words: string, limit: number): Product[
     .slice(0, limit).map(plain);
 }
 
+/** For the search box: the usual product first, then everything that carries the words, even while typing. */
+export function browseShelf(shelf: Listed[], words: string, limit: number): { products: Product[]; count: number } {
+  const asked = normalize(words).split(" ").filter(Boolean);
+  if (!asked.length) return { products: [], count: 0 };
+  const starts = shelf.filter((p) => asked.every((w) => ` ${p.search}`.includes(` ${w}`))).sort((a, b) => b.sold - a.sold);
+  const seen = new Set<string>();
+  // "חלב קוקוס" means those words, before the coconut cream a recipe would settle for.
+  const all = [...(asked.length > 1 ? starts : []), ...find(shelf, words).fits, ...search(shelf, words), ...starts].filter((p) => { const k = `${p.search} ${priceNow(p)}`; return !seen.has(k) && seen.add(k); });
+  return { products: all.slice(0, limit).map(plain), count: all.length };
+}
+
 export function matchProduct(shelf: Listed[], words: string, chosenId?: string): { match: Match; product?: Product } {
   const chosen = chosenId && shelf.find((p) => p.id === chosenId);
   if (chosen) return { match: "ready", product: plain(chosen) };

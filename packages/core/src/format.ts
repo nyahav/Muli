@@ -25,9 +25,10 @@ export function formatAmount({ quantity, unit }: Pick<ListItem, "quantity" | "un
   return q === 1 && !["g", "kg", "ml", "l"].includes(unit) ? UNIT_NAMES[unit][0] : `${q} ${UNIT_NAMES[unit][1]}`;
 }
 
+/** No bullet: WhatsApp turns it into an indented list, which pushes Hebrew away from the right edge. */
 export function formatItem(i: ListItem): string {
   const amount = formatAmount(i);
-  return `• ${i.name}${amount && (i.unit === "unit" || i.unit === "piece" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}`;
+  return `${i.name}${amount && (i.unit === "unit" || i.unit === "piece" ? " " : ", ")}${amount}${i.optional ? " (אם יש)" : ""}`;
 }
 
 /** So each part of the list is easy to spot in a chat. */

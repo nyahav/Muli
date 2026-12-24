@@ -1,0 +1,55 @@
+# Everything Muli needs on one server. Lives in /opt/muli, next to .env. Run it with "muli", see muli.sh.
+name: muli
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+services:
+  db:
+    <<: *common
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: muli, POSTGRES_DB: muli, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}" }
+    volumes: ["db:/var/lib/postgresql/data"]
+    stop_grace_period: 1m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U muli"], interval: 5s, retries: 24 }
+
+  web:
+    <<: *common
+    image: muli-web:latest
+    environment: &web
+      DATABASE_URL: "postgresql://muli:${POSTGRES_PASSWORD:?}@db:5432/muli"
+      PUBLIC_URL: "https://${MULI_DOMAIN:?}"
+      WA_ACCESS_TOKEN: "${WA_ACCESS_TOKEN:?}"
+      WA_PHONE_NUMBER_ID: "${WA_PHONE_NUMBER_ID:?}"
+      WA_APP_SECRET: "${WA_APP_SECRET:?}"
+      WA_VERIFY_TOKEN: "${WA_VERIFY_TOKEN:?}"
+      PHONE_HASH_KEY: "${PHONE_HASH_KEY:?}"
+    init: true
+    depends_on: { db: { condition: service_healthy } }
+    stop_grace_period: 30s   # lets it finish answers it already started
+    healthcheck: { test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:3000/api/health"], interval: 10s, timeout: 5s, retries: 6, start_period: 20s }
+
+  # The only part the internet can reach. Gets and renews the https certificate by itself.
+  caddy:
+    <<: *common
+    image: caddy:2-alpine
+    environment: { MULI_DOMAIN: "${MULI_DOMAIN:?}" }
+    ports: ["${MULI_HTTP_PORT:-80}:80", "${MULI_HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: { web: { condition: service_healthy } }
+
+  # One-off jobs, started by "muli up" and by the daily timer.
+  migrate:
+    image: muli-web:latest
+    profiles: [jobs]
+    command: ["node", "scripts/migrate.ts"]
+    environment: { DATABASE_URL: "postgresql://muli:${POSTGRES_PASSWORD:?}@db:5432/muli" }
+    depends_on: { db: { condition: service_healthy } }
+  prices:
+    image: muli-prices:latest
+    profiles: [jobs]
+    environment: { DATABASE_URL: "postgresql://muli:${POSTGRES_PASSWORD:?}@db:5432/muli" }
+    depends_on: { db: { condition: service_healthy } }
+volumes:
+  db:
+  caddy:

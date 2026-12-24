@@ -43,7 +43,7 @@ export const shekels = (n: number) => `${n.toFixed(2).replace(/\.00$/, "")} ₪`
 
 export function formatPrice(p: Product): string {
   const per = p.weighted ? ' לק"ג' : "";
-  const base = `• ${p.name}: *${shekels(priceNow(p))}*${per}`;
+  const base = `${p.name}: *${shekels(priceNow(p))}*${per}`;
   if (p.promo?.qty === 1) return `${base} במבצע, במקום ${shekels(p.price)}${p.promo.limit ? ` (${promoText(p)})` : ""}`;
   return p.promo ? `${base} (מבצע: ${promoText(p)})` : base;
 }

@@ -1,6 +1,6 @@
 import { type NextRequest, after } from "next/server";
 import { answer, store } from "../../../../lib/inbox.ts";
-import { isSigned, readInbound, sendReply } from "../../../../lib/whatsapp.ts";
+import { isSigned, markRead, readInbound, sendReply } from "../../../../lib/whatsapp.ts";
 
 export const runtime = "nodejs";
 
@@ -24,8 +24,13 @@ export async function POST(req: NextRequest) {
     if (!saved) continue;
     after(async () => {
       try {
-        const reply = await answer(saved);
+        const tapped = message.type === "button";
+        // "typing…" shows while a text waits. Only cosmetic, so a failure never stops the answer.
+        const read = markRead(message.id, !tapped).catch((e) => console.error("Read receipt failed:", e instanceof Error ? e.message : e));
+        const reply = await answer(saved, tapped);
+        if (!tapped) await read; // "typing…" must not arrive after the answer
         if (reply) await sendReply(message.from, reply);
+        await read;
       } catch (e) {
         console.error(`Message ${saved.messageId} failed:`, e instanceof Error ? e.message : e);
       }

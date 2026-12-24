@@ -1,4 +1,4 @@
-import { type Basket, type BasketItem, type Op, type ParsedItem, type Supplier, matchProduct, parseItems, withSupplier } from "@muli/core";
+import { type Basket, type BasketItem, type Op, type ParsedItem, type Supplier, type Product, matchProduct, parseNew, productItem, withSupplier } from "@muli/core";
 import type pg from "pg";
 import { pool } from "./db.ts";
 import { HOME_BRANCH, loadShelf } from "./prices.ts";
@@ -89,6 +89,26 @@ export async function addItems(db: pg.PoolClient, basketId: string, items: Parse
   return already;
 }
 
+/** Puts exactly this product on the list, and remembers it. Returns the name it has there. */
+export async function addProduct(db: pg.PoolClient, accountId: string, product: Product, { quantity = 1, department }: { quantity?: number; department?: string } = {}): Promise<string> {
+  const { id: basketId, items } = await readBasket(db, accountId);
+  const same = items.find((i) => i.product?.id === product.id);
+  if (same) {
+    // Already on the list under their own word: keep it, and only raise a plain count.
+    await db.query("update basket_items set checked_at = null, asked = true, quantity = case when unit = 'unit' then greatest(quantity, $3) else quantity end where basket_id = $1 and item_key = $2",
+      [basketId, same.key, quantity]);
+    return same.name;
+  }
+  if (items.length >= MAX_ITEMS) return product.name;
+  const item = productItem(items, product);
+  await db.query(
+    `insert into basket_items (basket_id, item_key, raw_text, name, department, quantity, unit, asked) values ($1,$2,$3,$3,$4,$5,$6,true) on conflict do nothing`,
+    [basketId, item.key, product.name, department ?? item.department, quantity, item.unit]);
+  await choose(db, accountId, item.key, product.id);
+  await placeAt(db, accountId, item.key, null); // the product is from the supermarket, even if they have a butcher
+  return product.name;
+}
+
 /** Closes the basket. With carry, whatever was not bought moves to the next one. */
 export async function finishBasket(db: pg.PoolClient, accountId: string, basketId: string, carry: boolean): Promise<void> {
   await db.query("update baskets set status = 'done', finished_at = now() where id = $1", [basketId]);
@@ -102,13 +122,18 @@ export async function finishBasket(db: pg.PoolClient, accountId: string, basketI
 
 async function apply(db: pg.PoolClient, accountId: string, op: Op): Promise<void> {
   switch (op.type) {
-    case "add": await addItems(db, op.basketId, parseItems(op.text)); break;
+    case "add": await addItems(db, op.basketId, parseNew(op.text)); break;
     case "check":
       await db.query("update basket_items set checked_at = case when $3 then coalesce(checked_at, now()) end where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.checked]);
       break;
     case "quantity": await db.query("update basket_items set quantity = $3 where basket_id = $1 and item_key = $2", [op.basketId, op.key, op.quantity]); break;
     case "remove": await db.query("delete from basket_items where basket_id = $1 and item_key = $2", [op.basketId, op.key]); break;
     case "choose": await choose(db, accountId, op.key, op.product.id); break;
+    case "product": {
+      const product = (await loadShelf(HOME_BRANCH)).find((p) => p.id === op.product.id); // the page's copy is only for showing
+      if (product) await addProduct(db, accountId, product);
+      break;
+    }
     case "place": await placeAt(db, accountId, op.key, op.supplier); break;
     case "supplier": await setSuppliers(db, accountId, withSupplier((await places(db, accountId)).suppliers, op.supplier, op.on)); break;
     case "finish": await finishBasket(db, accountId, op.basketId, op.carry); break;

@@ -110,9 +110,9 @@ async function show(db: pg.PoolClient, accountId: string, { code, dishes }: Draf
     // One dish: amounts as a cook says them. Several: what to buy in total.
     const only = dishes.length === 1 ? dishes[0]! : undefined;
     const rows = only
-      ? only.recipe.ingredients.filter((i) => !only.have.includes(i.key)).map((i) => { const a = formatCooking(i, factorOf(only)); return `• ${a ? `${a} ` : ""}${i.name}`; })
+      ? only.recipe.ingredients.filter((i) => !only.have.includes(i.key)).map((i) => { const a = formatCooking(i, factorOf(only)); return `${a ? `${a} ` : ""}${i.name}`; })
       : items.map((i) => formatItem(i));
-    lines.push(`\n*לקנות, ${countItems(items.length)}:*`, rows.length <= 16 ? rows.join("\n") : rows.map((r) => r.slice(2)).join(" · "));
+    lines.push(`\n*לקנות, ${countItems(items.length)}:*`, rows.length <= 16 ? rows.join("\n") : rows.join(" · "));
   }
   if (have.length) lines.push(`\n*לא בקנייה, כי יש בבית:* ${have.join(", ")}.`);
   const cost = items.length ? await dishCost(db, accountId, dishes) : undefined;
@@ -138,7 +138,7 @@ async function browse(db: pg.PoolClient, accountId: string, own: Recipe[]): Prom
     const out: string[] = [];
     for (const dish of await planRequest(db, accountId, { dishes: recipes })) {
       const cost = await dishCost(db, accountId, [dish]);
-      out.push(`• ${title(dish)}${cost?.priced && !leftOut(cost).length ? `, בערך ${shekels(Math.round(cost.total))}` : ""}`); // no price beats half a price
+      out.push(`${title(dish)}${cost?.priced && !leftOut(cost).length ? `, בערך ${shekels(Math.round(cost.total))}` : ""}`); // no price beats half a price
     }
     return out.join("\n");
   };

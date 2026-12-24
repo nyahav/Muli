@@ -7,6 +7,7 @@ const config: NextConfig = {
   turbopack: { root },
   outputFileTracingRoot: root,
   poweredByHeader: false,
+  ...(process.env.MULI_STANDALONE && { output: "standalone" as const }), // only for the server image, "next start" can't run it
   headers: async () => [
     { source: "/:path*", headers: [
       { key: "Referrer-Policy", value: "no-referrer" },

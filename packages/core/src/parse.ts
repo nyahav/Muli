@@ -58,7 +58,7 @@ export function parseMessage(message: string): Parsed {
   if (!text && message) return { intent: "hello" };
   const t = normalize(text);
   for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
-  const deals = t.match(/^(?:ה?מבצעים|מבצעי היום|מבצע|מה בהנחה|מה (?:יש )?במבצע|(?:איזה|אילו) מבצעים(?: יש)?|ה?הנחות|הנחה)(?: של)?(?: היום)?(?: (?:על |של |ב(?=\S{3}))?(.+))?$/);
+  const deals = t.match(/^(?:ה?מבצעים|מבצעי היום|מבצע|מה בהנחה|מה (?:יש )?במבצע|מה ה?מבצעים|(?:אפשר|תראה לי|יש) (?:את )?ה?מבצעים|(?:איזה|אילו) מבצעים(?: יש)?|ה?הנחות|הנחה)(?: של)?(?: היום)?(?: (?:על |של |ב(?=\S{3}))?(.+))?$/);
   if (deals) return { intent: "deals", ...(deals[1] && { query: deals[1] }) };
   const price = t.match(/^(?:מחיר(?: של)?|כמה עולה|כמה עולים|כמה עולות|כמה זה)\s+(?:ה(?=\S{3}))?(.+)$/);
   if (price) return { intent: "price", query: price[1]! };
@@ -70,13 +70,22 @@ export function parseMessage(message: string): Parsed {
     const items = parseItems(remove[1]!).map((i) => (findExact(i.name) ? i : withoutThe(i)));
     return { intent: "remove", items };
   }
-  return { intent: "add", items: parseItems(text) };
+  const items = parseNew(text);
+  const parts = text.split(/[\n,]/).filter((p) => p.trim());
+  // "כלום, מה המבצעים?" has nothing to buy, but it does ask for something.
+  if (!items.length && parts.length > 1) for (const part of parts) { const p = parseMessage(part); if (p.intent !== "add" && p.intent !== "hello") return p; }
+  return { intent: "add", items };
 }
 
 function withoutThe(item: ParsedItem): ParsedItem {
   const bare = item.name.replace(/^ה/, "");
   return findExact(bare) || findDepartment(bare) ? toItem(bare, item.raw) : item;
 }
+
+const NOT_GROCERIES = /^(?:כלום|שום דבר|לא יודעת?|(?:מה|איזה|איזו|אילו|איך|למה|מתי|איפה|האם|אפשר|תגיד|תגידי) .+)$/;
+
+/** Items to add. Questions and small talk stay off the list. */
+export const parseNew = (text: string): ParsedItem[] => parseItems(text).filter((i) => !NOT_GROCERIES.test(normalize(i.raw)));
 
 export function parseItems(text: string): ParsedItem[] {
   return text

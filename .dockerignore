@@ -1,0 +1,16 @@
+# Only what the images need. Secrets, local data and builds never enter an image.
+**
+!package.json
+!package-lock.json
+!apps/web
+!packages/core
+!db/migrations
+!scripts/migrate.ts
+!services/prices/pyproject.toml
+!services/prices/uv.lock
+!services/prices/src
+**/node_modules
+**/.next
+**/.env*
+**/__pycache__
+**/*.test.ts

@@ -1,6 +1,6 @@
 "use client";
 
-import { type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, SUPERMARKET, SUPPLIER_IDEAS, type Supplier, type Total, basketTotal, cost, countItems, formatAmount, formatList, formatSize, priceNow, promoText, shownQuantity } from "@muli/core";
+import { type Basket, type BasketItem, DEPARTMENTS, MAX_QUANTITY, type Product, SUPERMARKET, SUPPLIER_IDEAS, type Supplier, type Total, basketTotal, cost, countItems, formatAmount, formatList, formatSize, parseItems, priceNow, promoText, shownQuantity } from "@muli/core";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Change, LOADING, createListStore } from "../../lib/list-store.ts";
@@ -16,6 +16,7 @@ export function List() {
   const [open, setOpen] = useState<string>();
   const [closed, setClosed] = useState(false);
   const [tab, setTab] = useState<string>();
+  const [text, setText] = useState("");
   const finish = useRef<HTMLDialogElement>(null);
   const shops = useRef<HTMLDialogElement>(null);
 
@@ -62,6 +63,9 @@ export function List() {
   const bought = items.filter((i) => i.checked);
   const elsewhere = place !== undefined && place !== SUPERMARKET;
   const total = basketTotal(basket.items);
+  // One thing in the box is a search. Several at once are simply added.
+  const typed = parseItems(text);
+  const wanted = typed.length === 1 && typed[0]!.name.length > 1 ? typed[0]!.name : undefined;
   const row = (i: BasketItem) => shopping || i.checked
     ? <Tick key={i.key} item={i} />
     : <Item key={i.key} item={i} suppliers={suppliers} open={open === i.key} toggle={() => setOpen(open === i.key ? undefined : i.key)} />;
@@ -81,7 +85,8 @@ export function List() {
       </p>
 
       <main>
-        <AddForm onAdd={() => setClosed(false)} />
+        <AddForm text={text} setText={setText} onAdd={() => setClosed(false)} />
+        {wanted ? <Found key="found" words={wanted} basket={basket} close={() => setText("")} /> : <>
         {suppliers.length > 0 && (
           <nav className="chips" aria-label="איפה קונים">
             <button aria-pressed={!place} onClick={() => setTab(undefined)}>הכול</button>
@@ -115,6 +120,7 @@ export function List() {
           .map(([name, there]) => <section key={name}><h2 className="department">{name}</h2><ul>{there.map(row)}</ul></section>)}
         {bought.length > 0 && <section><h2 className="department">כבר בעגלה</h2><ul>{bought.map(row)}</ul></section>}
         {!shopping && !place && <button className="quiet after" onClick={() => shops.current?.showModal()}>{suppliers.length ? "איפה קונים?" : "קונים גם אצל ירקן או קצב?"}</button>}
+        </>}
       </main>
 
       {basket.items.length > 0 && (
@@ -185,8 +191,7 @@ function FinishForm({ left, onFinish }: { left: number; onFinish: (carry: boolea
   );
 }
 
-function AddForm({ onAdd }: { onAdd: () => void }) {
-  const [text, setText] = useState("");
+function AddForm({ text, setText, onAdd }: { text: string; setText: (text: string) => void; onAdd: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
@@ -196,22 +201,65 @@ function AddForm({ onAdd }: { onAdd: () => void }) {
   };
   return (
     <form className="add" onSubmit={submit}>
-      <input aria-label="מה חסר?" placeholder="חלב 2, ביצים ועגבניות" value={text} maxLength={2000} enterKeyHint="done"
+      <input aria-label="מה חסר? חיפוש מוצר או הוספה לרשימה" placeholder="מה חסר? למשל חלב" value={text} maxLength={2000} enterKeyHint="done"
         autoComplete="off" onChange={(e) => setText(e.target.value)} />
       <button className="secondary">להוסיף</button>
     </form>
   );
 }
 
-/** What the price tag leaves out. */
+/** What the store has, while typing. The plain word can still be added with the button above. */
+function Found({ words, basket, close }: { words: string; basket: Basket; close: () => void }) {
+  const [found, setFound] = useState<{ words: string; products: Product[]; count: number; asOf: string | null } | "error">();
+  useEffect(() => {
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/prices?all=1&q=${encodeURIComponent(words)}`, { signal: stop.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((r) => setFound({ ...r, words }), () => { if (!stop.signal.aborted) setFound("error"); });
+    }, 250);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [words]);
+
+  const here = found && found !== "error" ? found : undefined;
+  return (
+    <section>
+      <div className="found">
+        <h2>{here ? `${here.count === 1 ? "מוצר אחד" : `${here.count} מוצרים`} ל״${here.words}״` : "מחפש…"}</h2>
+        <button className="quiet" onClick={close}>לסגור</button>
+      </div>
+      <p className="status" role="status">{found === "error" && "אין מחירים כרגע. אפשר להוסיף את מה שכתבתם, גם בלי לבחור מוצר."}</p>
+      {here && !here.products.length && <p className="note">אין מוצר כזה ביוחננוף אור יהודה. אפשר בכל זאת להוסיף אותו לרשימה עם הכפתור למעלה.</p>}
+      <ul>{here?.products.map((p) => {
+        const on = basket.items.some((i) => i.product?.id === p.id && !i.checked);
+        const details = [formatSize(p), p.weighted && 'לק"ג', p.promo?.qty === 1 && `במבצע, במקום ${shekels(p.price)}`, p.promo && promoText(p)].filter(Boolean).join(" · ");
+        return (
+          <li key={p.id} className="row still">
+            <PriceTag price={priceNow(p)} deal={p.promo?.qty === 1} />
+            <span className="name"><bdi>{p.name}</bdi><small className="line">{details}</small></span>
+            <button className="quiet" disabled={on} aria-label={`${on ? "ברשימה" : "להוסיף"}: ${p.name}`} onClick={() => store.change({ type: "product", product: p })}>{on ? "ברשימה" : "להוסיף"}</button>
+          </li>
+        );
+      })}</ul>
+      {here && here.count > here.products.length && <p className="note">אלה {here.products.length} הראשונים. מילה נוספת תצמצם את החיפוש.</p>}
+      {here && here.products.length > 0 && <p className="note">מחירים מ-<bdi>{here.asOf}</bdi>. המחיר הקובע הוא בקופה.</p>}
+    </section>
+  );
+}
+
+/** What the price tag leaves out, in one line. Nothing when the price covers everything. */
 function Summary({ total: t }: { total: Total }) {
-  const notes = [
-    t.ask.length > 0 && (t.ask.length === 1 ? `צריך לבחור מוצר: ${t.ask[0]}.` : `צריך לבחור מוצר ל-${t.ask.length} פריטים.`),
-    t.missing.length > 0 && `בלי מחיר: ${t.missing.join(", ")}.`,
-    t.elsewhere.length > 0 && t.priced > 0 && `המחיר הוא לסופר בלבד, בלי ${t.elsewhere.join(", ")}.`,
-    t.about && "המשקל של ירקות, פירות ובשר הוא הערכה.",
-  ].filter(Boolean);
-  return notes.length ? <p className="note">{notes.join(" ")}</p> : null;
+  const out = t.ask.length + t.missing.length;
+  const shop = t.elsewhere.length > 0 && t.priced > 0 && `המחיר הוא לסופר בלבד, בלי ${t.elsewhere.join(", ")}.`;
+  if (!out) return shop ? <p className="note">{shop}</p> : null;
+  return (
+    <details className="note left-out">
+      <summary>{out === 1 ? "פריט אחד לא נכלל במחיר" : `${out} פריטים לא נכללים במחיר`}</summary>
+      {t.ask.length > 0 && <p><strong>צריך לבחור מוצר:</strong> {t.ask.join(", ")}</p>}
+      {t.missing.length > 0 && <p><strong>בלי מחיר בסניף:</strong> {t.missing.join(", ")}</p>}
+      {shop && <p>{shop}</p>}
+    </details>
+  );
 }
 
 function Name({ item }: { item: BasketItem }) {
@@ -271,7 +319,9 @@ function Item({ item, suppliers, open, toggle }: { item: BasketItem; suppliers: 
               <output>{now}</output>
               <button aria-label="פחות" disabled={now - step <= 0} onClick={setTo(now - step)}>−</button>
             </div>
-            <button className="remove" onClick={change({ type: "remove", key: item.key })}>להוריד מהרשימה</button>
+            <button className="remove" onClick={change({ type: "remove", key: item.key })}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M8 5.5v-2h4v2M5 5.5l.8 11.5h8.4L15 5.5M8.5 9v5M11.5 9v5" /></svg>
+              להוריד מהרשימה</button>
           </div>
           {item.recipes && <p className="note">ל{item.recipes.join(" ול")}</p>}
           {suppliers.length > 0 && (

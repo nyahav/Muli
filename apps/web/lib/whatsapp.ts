@@ -42,16 +42,22 @@ export async function sendReply(to: string, { text, link, buttons, menu }: Reply
   await send(to, { type: "text", text: { body: text.slice(0, 4096 - tail.length) + tail } });
 }
 
-async function send(to: string, message: object): Promise<void> {
+/** Blue ticks, and "typing…" until the answer arrives (WhatsApp hides it after 25 seconds). */
+export const markRead = (messageId: string, typing: boolean): Promise<void> =>
+  call({ status: "read", message_id: messageId, ...(typing && { typing_indicator: { type: "text" } }) }, 2_000);
+
+const send = (to: string, message: object): Promise<void> => call({ to, ...message }, 15_000);
+
+async function call(message: object, timeout: number): Promise<void> {
   const url = `${process.env.WA_API_BASE ?? "https://graph.facebook.com"}/${process.env.WA_API_VERSION ?? "v23.0"}/${process.env.WA_PHONE_NUMBER_ID}/messages`;
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.WA_ACCESS_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to, ...message }),
-    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify({ messaging_product: "whatsapp", ...message }),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     const error = ((await res.json().catch(() => null)) as any)?.error;
-    throw new Error(`WhatsApp send failed: ${res.status} code ${error?.code ?? "?"} ${error?.type ?? ""}`);
+    throw new Error(`WhatsApp call failed: ${res.status} code ${error?.code ?? "?"} ${error?.type ?? ""}`);
   }
 }

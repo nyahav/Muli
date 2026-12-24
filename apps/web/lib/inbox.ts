@@ -5,7 +5,7 @@ import { type Incoming, type Reply, respond } from "./muli.ts";
 import { HOME_BRANCH } from "./prices.ts";
 import type { Inbound } from "./whatsapp.ts";
 
-const WAIT_MS = Number(process.env.MULI_WAIT_MS ?? 3000);
+const WAIT_MS = Number(process.env.MULI_WAIT_MS ?? 1000);
 
 function phoneHash(phone: string): string {
   const key = process.env.PHONE_HASH_KEY;
@@ -39,9 +39,9 @@ export async function store(m: Inbound): Promise<{ messageId: string; userId: st
   }
 }
 
-/** Waits for the person to finish typing, then answers everything at once. */
-export async function answer(saved: { messageId: string; userId: string }): Promise<Reply | undefined> {
-  await sleep(WAIT_MS);
+/** Gives the person a moment to send another line, then answers everything at once. A tap is complete, so it never waits. */
+export async function answer(saved: { messageId: string; userId: string }, tapped = false): Promise<Reply | undefined> {
+  if (!tapped) await sleep(WAIT_MS);
   const db = await pool.connect();
   try {
     await db.query("begin");

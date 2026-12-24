@@ -108,7 +108,7 @@ async function show(db: pg.PoolClient, accountId: string, note?: string): Promis
     await dropDraft(db, accountId);
     return { page: "week", text: [...lines, 'השבוע ריק. כתבו "תכנון שבועי" ואציע ארוחות, או למשל "ראשון שקשוקה, שלישי פסטה בולונז".'].join("\n") };
   }
-  lines.push("*התוכנית לשבוע:*", ...planned.map((d) => `• ${DAY_NAMES[d.weekday]} ${shortDate(d.date)}: ${d.dish.recipe.name} ל-${d.dish.servings}${d.listed && open.length ? " (ברשימה)" : ""}`));
+  lines.push("*התוכנית לשבוע:*", ...planned.map((d) => `${DAY_NAMES[d.weekday]} ${shortDate(d.date)}: ${d.dish.recipe.name} ל-${d.dish.servings}${d.listed && open.length ? " (ברשימה)" : ""}`));
   if (!open.length) {
     await dropDraft(db, accountId);
     return { page: "week", text: [...lines, "\nהמצרכים כבר נוספו לרשימה."].join("\n") };
@@ -129,6 +129,6 @@ async function show(db: pg.PoolClient, accountId: string, note?: string): Promis
 }
 
 function tonight(d: Dish): string {
-  const items = d.recipe.ingredients.map((i) => `• ${`${formatCooking(i, factorOf(d))} ${i.name}`.trim()}`);
+  const items = d.recipe.ingredients.map((i) => `${`${formatCooking(i, factorOf(d))} ${i.name}`.trim()}`);
   return [`*${d.recipe.name} ל-${d.servings}*`, items.join("\n"), d.recipe.steps && `*אופן ההכנה:*\n${d.recipe.steps.slice(0, 2500)}`].filter(Boolean).join("\n\n");
 }

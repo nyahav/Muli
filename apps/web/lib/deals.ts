@@ -1,6 +1,6 @@
 import { DEPARTMENTS, type Deal, OTHER, type Product, aisleOf, normalize, tidyDealName } from "@muli/core";
 import type pg from "pg";
-import { activeBasketId, choose, placeAt, readBasket } from "./basket.ts";
+import { addProduct } from "./basket.ts";
 import { type Db, pool } from "./db.ts";
 import { HOME_BRANCH, loadShelf, pricesAsOf } from "./prices.ts";
 
@@ -77,21 +77,5 @@ export async function addDeal(db: pg.PoolClient, accountId: string, productId: s
   const product = deal?.products.find((p) => p.id === productId);
   if (!deal || !product) return undefined;
   const quantity = product.weighted ? Math.max(1, Math.ceil(product.promo!.qty)) : product.promo!.qty;
-  const basketId = await activeBasketId(db, accountId);
-  const { items } = await readBasket(db, accountId);
-  const same = items.find((i) => i.product?.id === productId);
-  if (same) {
-    // Already on the list under their own word: keep it, and only raise a plain count.
-    await db.query("update basket_items set checked_at = null, asked = true, quantity = case when unit = 'unit' then greatest(quantity, $3) else quantity end where basket_id = $1 and item_key = $2",
-      [basketId, same.key, quantity]);
-    return same.name;
-  }
-  const plain = normalize(product.name);
-  const key = items.some((i) => i.key === plain) ? `${plain} ${product.id}` : plain;
-  await db.query(
-    `insert into basket_items (basket_id, item_key, raw_text, name, department, quantity, unit, asked) values ($1,$2,$3,$3,$4,$5,$6,true) on conflict do nothing`,
-    [basketId, key, product.name, deal.department, quantity, product.weighted ? "kg" : "unit"]);
-  await choose(db, accountId, key, productId);
-  await placeAt(db, accountId, key, null); // the deal is at the supermarket, even if they have a butcher
-  return product.name;
+  return addProduct(db, accountId, product, { quantity, department: deal.department });
 }

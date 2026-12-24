@@ -21,18 +21,18 @@ const menu: Reply["menu"] = { button: "לתפריט", rows: Object.entries(MENU)
 
 const HELLO = "היי, אני מלי. עגלה עם ראש על הגלגלים 🛒";
 const HELP = `*מה אפשר לכתוב לי:*
-• מה חסר: "חלב 2, ביצים ועגבניות"
-• מה מבשלים: "שקשוקה ל-4", או להדביק מתכון
-• "תכנון שבועי", לארוחות של כל השבוע
-• "מתכונים", לרעיונות ולמתכונים שלכם
-• "תוריד חלב"
-• "כמה עולה קוטג"
-• "מבצעי היום", או "מבצעים על קפה"
-• "כמה יוצא", למחיר של כל הסל
-• "הרשימה"
-• קונים גם במקום אחר? "קונים ירקות בירקן"
-• "סל חדש"
-• "מחק אותי"`;
+מה חסר: "חלב 2, ביצים ועגבניות"
+מה מבשלים: "שקשוקה ל-4", או להדביק מתכון
+"תכנון שבועי", לארוחות של כל השבוע
+"מתכונים", לרעיונות ולמתכונים שלכם
+"תוריד חלב"
+"כמה עולה קוטג"
+"מבצעי היום", או "מבצעים על קפה"
+"כמה יוצא", למחיר של כל הסל
+"הרשימה"
+קונים גם במקום אחר? "קונים ירקות בירקן"
+"סל חדש"
+"מחק אותי"`;
 
 export interface Incoming { type: string; body: string | null }
 /** WhatsApp allows one of these in a message: a link button, up to three answer buttons, or a menu. */
@@ -195,7 +195,7 @@ async function totalReply(db: pg.PoolClient, accountId: string): Promise<{ text:
   const choices = options(await loadShelf(HOME_BRANCH), open.name, 12).filter((p) => !names.has(p.name) && names.add(p.name)).slice(0, 3);
   const row = (await db.query("select id from basket_items where basket_id = $1 and item_key = $2", [id, open.key])).rows[0];
   const more = t.ask.length > 1 ? ` (ועוד ${t.ask.length - 1} אחרי זה)` : "";
-  lines.push(`\n*${open.name}: איזה מהם?*${more}`, ...choices.map((p: Product) => `• ${p.name}, ${shekels(priceNow(p))}${p.weighted ? ' לק"ג' : ""}`),
+  lines.push(`\n*${open.name}: איזה מהם?*${more}`, ...choices.map((p: Product) => `${p.name}, ${shekels(priceNow(p))}${p.weighted ? ' לק"ג' : ""}`),
     'יש עוד אפשרויות בדף. כתבו "הרשימה" לקישור.');
   return { text: lines.join("\n"), buttons: choices.map((p) => ({ id: `pick:${row.id}:${p.id}`, title: p.name.slice(0, 20) })) };
 }
