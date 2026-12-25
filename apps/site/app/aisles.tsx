@@ -1,10 +1,11 @@
 // The flows. Muli's words here are the real ones, only shorter.
 import type { ReactNode } from "react";
-import { Bubble, type Message } from "./chat.tsx";
+import { Bubble, Chat, type Message } from "./chat.tsx";
 import { Flow, Shopping, type Step } from "./flow.tsx";
 import { Tag } from "./parts.tsx";
+import { Signs } from "./signs.tsx";
 
-const talk = (...messages: Message[]): ReactNode => <div className="talk">{messages.map((m, i) => <Bubble key={i} {...m} />)}</div>;
+const talk = (...messages: Message[]): ReactNode => <Chat>{messages.map((m, i) => <Bubble key={i} {...m} />)}</Chat>;
 interface Aisle { id: string; sign: string; title: string; text: string; steps: Step[] }
 
 export const AISLES: Aisle[] = [
@@ -56,11 +57,11 @@ export const AISLES: Aisle[] = [
   {
     id: "deals", sign: "מבצעים", title: "רק מבצעים ששווים משהו", text: "מלי משווה כל מבצע למחיר הרגיל באותו סניף, ומראה קודם את ההנחות הגדולות.",
     steps: [
-      { do: "שואלים מה במבצע", why: "חמש ההנחות הגדולות של היום, והשאר בדף.", show: <div className="talk"><Bubble me text="מבצעי היום" /><div className="offers">
+      { do: "שואלים מה במבצע", why: "חמש ההנחות הגדולות של היום, והשאר בדף.", show: <Chat><Bubble me text="מבצעי היום" /><div className="offers">
         {([[7.9, "תה נענע ויסוצקי", "במקום 15.9 ₪, 50% הנחה"], [10, "זיתים ירוקים 560 גרם", "2 ב-10 ₪, 58% הנחה"], [10, "אטריות ביצים רחבות 500 גרם", "2 ב-10 ₪, 58% הנחה"]] as const).map(([p, n, d], i) => <p key={n}><Tag price={p} plain={i > 0} /><span><b>{n}</b>{d}</span></p>)}
-      </div></div> },
+      </div></Chat> },
       { do: "או מבצע על משהו מסוים", why: "קפה, שמפו, בשר. מה שמעניין אתכם.", show: talk({ me: true, text: "מבצעים על קפה" }, { text: "🏷️ *מבצעים על קפה*\n\nאלה ההנחות הגדולות על קפה בסניף שלכם, עם המחיר לפני ואחרי ועד מתי הן בתוקף.", link: "לכל המבצעים" }) },
-      { do: "ומוסיפים לרשימה", why: "המוצר נכנס בכמות שהמבצע דורש.", show: <div className="talk"><div className="offers"><p><Tag price={10} /><span><b>זיתים ירוקים 560 גרם</b>נוספו לרשימה: 2 יחידות</span></p></div></div> },
+      { do: "ומוסיפים לרשימה", why: "המוצר נכנס בכמות שהמבצע דורש.", show: <Chat><div className="offers"><p><Tag price={10} /><span><b>זיתים ירוקים 560 גרם</b>נוספו לרשימה: 2 יחידות</span></p></div></Chat> },
     ],
   },
   {
@@ -93,11 +94,11 @@ export function Aisles() {
     <>
       <nav className="signs" id="aisles" aria-label="מה מלי יודע לעשות">
         <h2>לאיזה מעבר נוסעים?</h2>
-        <ul>{AISLES.map((a, i) => <li key={a.id}><a href={`#${a.id}`}><small>מעבר {i + 1}</small>{a.sign}</a></li>)}</ul>
+        <Signs aisles={AISLES.map(({ id, sign }) => ({ id, sign }))} />
       </nav>
       {AISLES.map((a, i) => (
-        <section key={a.id} id={a.id} className="lane" aria-labelledby={`${a.id}-title`}>
-          <div className="floor" aria-hidden="true" style={{ "--way": `${(i / (AISLES.length - 1)) * 100}%` } as React.CSSProperties}><svg viewBox="2 0 74 60"><path d="M70 8h-6.5L54 47H17" fill="none" stroke="#111" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><path d="M66 8h6" stroke="#0a5cff" strokeWidth="5.2" strokeLinecap="round" /><path d="M6.5 17h52.3a2 2 0 0 1 2 2.5l-4.6 19.4a4 4 0 0 1-3.9 3.1H16.2a4 4 0 0 1-3.8-2.7L4.6 19.7A2 2 0 0 1 6.5 17z" fill="#0a5cff" /><path d="M22 47v3.5M48.5 47v3.5" stroke="#111" strokeWidth="3.6" /><g fill="#fff" stroke="#111" strokeWidth="3"><circle cx="48.5" cy="54" r="4" /><circle cx="21" cy="54" r="4" /></g></svg></div>
+        <section key={a.id} id={a.id} tabIndex={-1} className="lane" aria-labelledby={`${a.id}-title`}>
+          <div className="floor" aria-hidden="true" style={{ "--way": `${(i / (AISLES.length - 1)) * 100}%` } as React.CSSProperties}><svg viewBox="2 0 74 60"><path d="M70 8h-6.5L54 47H17" fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><path d="M66 8h6" stroke="var(--link)" strokeWidth="5.2" strokeLinecap="round" /><path d="M6.5 17h52.3a2 2 0 0 1 2 2.5l-4.6 19.4a4 4 0 0 1-3.9 3.1H16.2a4 4 0 0 1-3.8-2.7L4.6 19.7A2 2 0 0 1 6.5 17z" fill="#0a5cff" /><path d="M22 47v3.5M48.5 47v3.5" stroke="var(--ink)" strokeWidth="3.6" /><g fill="var(--surface)" stroke="var(--ink)" strokeWidth="3"><circle cx="48.5" cy="54" r="4" /><circle cx="21" cy="54" r="4" /></g></svg></div>
           <div className="intro">
             <p className="sign"><small>מעבר {i + 1}</small>{a.sign}</p>
             <h2 id={`${a.id}-title`}>{a.title}</h2>

@@ -1,6 +1,7 @@
 import { type ParsedItem, type Product, PRIVATE, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, parseNew, priceNow, promoText, readSupplier, readWeek, splitList, withSupplier, withoutGreeting } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
+import { baseUrl, createCode } from "./agents.ts";
 import { activeBasketId, addItems, choose, signUp, finishBasket, places, readBasket, setSuppliers } from "./basket.ts";
 import { loadDeals, someDeals } from "./deals.ts";
 import { type ListAnswer, type ListContext, askToFinish, choose as chooseList, listButton, listChat, notFound } from "./lists-chat.ts";
@@ -153,6 +154,12 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
         break;
       case "settings": parts.push(`המחירים אצלכם הם של *${shop.name}*. בהגדרות אפשר לבחור רשת וסניף אחרים, ומראה בהיר או כהה.`); settings = true; break;
+      case "agent": {
+        const code = await createCode(db, accountId);
+        parts.push(`סוכן אישי, כמו Muse או Claude, יכול לקרוא את הרשימות שלכם ולהכין מהן קנייה. אם תרשו, הוא גם יוסיף ויסמן.\n\n*מה הוא יראה:* מה חסר, כמויות, מוצרים ומחירים, גם ברשימות משותפות. בלי מספרי טלפון ובלי שמות של חברים. המידע יגיע גם לחברה שמפעילה את הסוכן.\n\n*קוד החיבור: ${code}*\nהוא תקף 10 דקות, לפעם אחת. אל תמסרו אותו לאף אדם.`);
+        link ??= `${baseUrl()}/connect#${code}`;
+        break;
+      }
       case "help": parts.push(HELP); showMenu = true; break;
       case "hello": hello = true; break;
       case "thanks": parts.push("בכיף."); break;

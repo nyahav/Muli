@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "../../web/app/logo.tsx";
+import { Look } from "./look.tsx";
 import { SITE, whatsappLink } from "../site.ts";
 
 /** Becomes the way in on the day Muli has a number. */
@@ -23,6 +24,7 @@ export function Top({ home = false }: { home?: boolean }) {
         <Link href={`${to}#aisles`}>איך משתמשים</Link>
         <Link href={`${to}#questions`}>שאלות</Link>
         <Link href={`${to}#contact`}>צור קשר</Link>
+        <Look />
       </nav>
     </header>
   );
@@ -41,6 +43,7 @@ export function Bottom() {
           <h2 id="bottom-site">באתר</h2>
           <Link href="/#aisles">איך משתמשים</Link>
           <Link href="/#questions">שאלות ותשובות</Link>
+          <Link href="/agent">חיבור סוכן אישי</Link>
           <Link href="/#contact">צור קשר</Link>
         </nav>
         <nav aria-labelledby="bottom-legal">

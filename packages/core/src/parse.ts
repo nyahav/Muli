@@ -19,7 +19,7 @@ export type Parsed =
   | { intent: "remove"; items: ParsedItem[] }
   | { intent: "price"; query: string }
   | { intent: "deals"; query?: string }
-  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" | "settings" };
+  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" | "settings" | "agent" };
 
 const UNITS: [Unit, string][] = [
   ["kg", "קילו קג קילוגרם קילוגרמים"],
@@ -43,6 +43,8 @@ const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price" | 
   [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
   [/^(תודה( רבה)?|תודה (מלי|מולי)|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
   [/^(ה?הגדרות( שלי)?|settings|(להחליף|לשנות|לבחור|תחליפו?|תשנו?|החלפת|בחירת) (את )?ה?(חנות|סניף|סופר|רשת|ערכת נושא)|(איזה|איזו|באיזה|באיזו) (סופר|סניף|חנות|רשת)( אני| אנחנו)?|(מצב|מראה) (כהה|בהיר))$/, "settings"],
+  [/^(?:(?:לחבר|תחברו?|חיבור|להתחבר|התחברות)(?: את)? [לה]?-?(?:סוכן(?: אישי)?|muse|מיוז|claude|קלוד|chatgpt)|(?:קוד ל)?סוכן אישי)$/, "agent"],
+  [/^(?:לנתק|תנתקו?|ניתוק)(?: את)? ה?סוכן(?: אישי)?$/, "settings"],
   [/^מחק אותי$/, "delete_me"],
   [/^כן,? למחוק$/, "confirm_delete"],
 ];

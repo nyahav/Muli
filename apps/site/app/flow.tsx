@@ -1,12 +1,14 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import { Icon } from "./chat.tsx";
 
 export interface Step { do: string; why: string; show: ReactNode }
 
-/** One thing Muli does, a step at a time. All the steps share one place, so nothing jumps when they change. */
+/** One thing Muli does, a step at a time. The button names the step it leads to, and stands with the steps and not in the chat. */
 export function Flow({ name, steps }: { name: string; steps: Step[] }) {
   const [at, setAt] = useState(0);
+  const next = (at + 1) % steps.length;
   return (
     <div className="flow">
       <ol>{steps.map((s, i) => (
@@ -14,9 +16,12 @@ export function Flow({ name, steps }: { name: string; steps: Step[] }) {
           <button aria-current={i === at ? "step" : undefined} onClick={() => setAt(i)}><strong>{s.do}</strong><span>{s.why}</span></button>
         </li>
       ))}</ol>
+      <button className="next" onClick={() => setAt(next)}>
+        <span><small>{next ? `הצעד הבא, ${next + 1} מתוך ${steps.length}` : "ראיתם הכול"}</small>{next ? steps[next]!.do : "שוב מההתחלה"}</span>
+        <Icon d={next ? "M20 12H4M10 6l-6 6 6 6" : "M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"} />
+      </button>
       <div className="stage" role="group" aria-label={`${name}, צעד ${at + 1} מתוך ${steps.length}`}>
         <div className="panels">{steps.map((s, i) => <div key={s.do} className={i === at ? "panel now" : "panel"} aria-hidden={i !== at} inert={i !== at}>{s.show}</div>)}</div>
-        <button className="next" onClick={() => setAt((at + 1) % steps.length)}>{at + 1 < steps.length ? "לצעד הבא" : "מההתחלה"}</button>
       </div>
     </div>
   );

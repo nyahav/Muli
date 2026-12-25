@@ -1,6 +1,7 @@
 // Runs the real server against a stand-in for WhatsApp. Needs the database and prices.
 // One topic: npm run e2e recipes. A few: npm run e2e lists members. Everything: npm run e2e.
 // The core always runs first. Add "all" to read every conversation.
+import agent from "./e2e/agent.ts";
 import core from "./e2e/core.ts";
 import deals from "./e2e/deals.ts";
 import { run, start } from "./e2e/kit.ts";
@@ -15,7 +16,7 @@ import site from "./e2e/site.ts";
 import suppliers from "./e2e/suppliers.ts";
 import week from "./e2e/week.ts";
 
-const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup, settings, site };
+const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup, settings, site, agent };
 const said = process.argv.slice(2), all = said.includes("all"), names = said.filter((x) => x !== "all");
 const unknown = names.filter((n) => !(n in TOPICS));
 if (unknown.length) { console.log(`No such topic: ${unknown.join(", ")}. There are: ${Object.keys(TOPICS).join(", ")}.`); process.exit(1); }

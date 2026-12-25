@@ -1,20 +1,45 @@
 "use client";
 
-import { useState } from "react";
-import { Bubble } from "./chat.tsx";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Bubble, Chat, Icon } from "./chat.tsx";
 import { Art, GOODS } from "./goods.tsx";
 import { Start, Tag } from "./parts.tsx";
 
 const ORDER = ["ירקות ופירות", "חלב וביצים", "לחם ומאפים", "מזווה", "חטיפים ומתוקים", "שתייה", "ניקיון ובית"];
+/** Enough of each name to know it when someone types it. */
+const HEARD: [RegExp, string][] = [[/חלב/, "חלב"], [/ביצ/, "ביצים"], [/עגבני/, "עגבניות"], [/לחם/, "לחם"], [/במבה/, "במבה"], [/קוטג/, "קוטג'"], [/מלפפו/, "מלפפונים"], [/אורז/, "אורז"], [/קפה/, "קפה שחור"], [/טואלט/, "נייר טואלט"]];
+const count = (n: number) => n === 1 ? "פריט אחד" : `${n} פריטים`;
 
 /** The whole product in one move: take something off the shelf, and Muli writes the list and the price. */
 export function Hero() {
   const [taken, setTaken] = useState(["חלב", "עגבניות"]);
+  const [answered, setAnswered] = useState(taken); // Muli needs a moment to answer, like in the real chat
+  const [lost, setLost] = useState<string>();
+  const [draft, setDraft] = useState("");
+  const wall = useRef<HTMLDivElement>(null);
+  const typing = answered !== taken;
+
+  useEffect(() => {
+    if (!typing) return;
+    const timer = setTimeout(() => setAnswered(taken), 750);
+    return () => clearTimeout(timer);
+  }, [typing, taken]);
+  useEffect(() => { wall.current?.scrollTo({ top: wall.current.scrollHeight }); }, [typing, taken, lost]);
+
   const goods = taken.map((name) => GOODS.find((g) => g.name === name)!);
-  const total = goods.reduce((sum, g) => sum + g.price, 0);
-  const toggle = (name: string) => setTaken((t) => t.includes(name) ? t.filter((x) => x !== name) : [...t, name]);
-  const answer = [`סידרתי. ${goods.length === 1 ? "פריט אחד" : `${goods.length} פריטים`} ברשימה:`,
+  const total = goods.reduce((sum, g) => sum + g.price, 0), about = goods.some((g) => g.about);
+  const toggle = (name: string) => { setLost(undefined); setTaken((t) => t.includes(name) ? t.filter((x) => x !== name) : [...t, name]); };
+  const write = (e: FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim(), heard = HEARD.flatMap(([word, name]) => word.test(text) ? name : []);
+    if (!text) return;
+    setDraft("");
+    setLost(heard.length ? undefined : text);
+    if (heard.length) setTaken((t) => [...new Set([...t, ...heard])]);
+  };
+  const answer = [`סידרתי. ${count(goods.length)} ברשימה:`,
     ...ORDER.map((d) => goods.filter((g) => g.department === d)).filter((g) => g.length).map((g) => `\n${g[0]!.icon} *${g[0]!.department}*\n${g.map((x) => x.name).join("\n")}`)].join("\n");
+
   return (
     <section className="hero">
       <div className="pitch">
@@ -22,13 +47,26 @@ export function Hero() {
         <p>כותבים בוואטסאפ מה חסר בבית. מלי מסדר רשימה לפי מחלקות ומחשב כמה יוצא בסופר שלכם, עוד לפני שיצאתם.</p>
         <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
       </div>
-      <div className="talk" aria-live="polite">
-        {goods.length > 0 ? <>
-          <Bubble me text={taken.join(", ")} />
-          <Bubble text={answer} />
-          <p className="sum"><Tag price={total} about /><span>{goods.some((g) => g.about) ? "בערך, כי ירקות נשקלים בקופה" : "זה מה שיוצא"}</span></p>
-        </> : <><Bubble me text="היי" /><Bubble text={"היי, אני מלי. עגלה עם ראש על הגלגלים 🛒\nמה חסר בבית?"} /></>}
-      </div>
+      <Chat status={typing ? "מקליד..." : "מחובר"} wall={wall} bottom={
+        <form className="write-row" onSubmit={write}>
+          <div className="box">
+            <Icon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8 14.5c2 3 6 3 8 0" />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={80} placeholder="הודעה" aria-label="לכתוב למלי, לדוגמה" autoComplete="off" enterKeyHint="send" />
+            <Icon d="m20 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8-8" />
+          </div>
+          {draft.trim()
+            ? <button className="send" aria-label="לשלוח"><Icon d="M20 5 4 12l16 7-3-7zM17 12H9" /></button>
+            : <span className="send"><Icon d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4" /></span>}
+        </form>
+      }>
+        {goods.length > 0 && <Bubble me text={taken.join(", ")} />}
+        {typing ? <Typing /> : goods.length > 0 ? <>
+          <Bubble text={answer} link="לפתוח את הרשימה" />
+          <Bubble me text="כמה יוצא?" />
+          <Bubble text={`*הסל שלך ביוחננוף אור יהודה גדול: ${about ? "בערך " : ""}${total.toFixed(2)} ₪*\n${count(goods.length)}.${about ? "\nמשקל של ירקות, פירות ובשר הוא הערכה." : ""}\nהמחיר הקובע הוא בקופה.`} />
+        </> : <><Bubble me text="היי" /><Bubble text={"*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים.\nמה חסר בבית?"} /></>}
+        {lost && !typing && <><Bubble me text={lost} /><Bubble text="כאן באתר אני מכיר רק את מה שעל המדף. בוואטסאפ אפשר לכתוב לי הכול." /></>}
+      </Chat>
       <div className="aisle">
         <p className="hint">נסו: הקישו על מה שחסר לכם</p>
         <ul>{GOODS.map((g) => {
@@ -46,3 +84,5 @@ export function Hero() {
     </section>
   );
 }
+
+const Typing = () => <div className="said typing" role="img" aria-label="מלי מקליד"><i /><i /><i /></div>;

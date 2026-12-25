@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Agent } from "../../lib/agents.ts";
 import type { Branch, Shop } from "../../lib/shops.ts";
 import { Logo } from "../logo.tsx";
 import { openLink } from "../open-link.ts";
 import { Back } from "../parts.tsx";
 import { type Theme, readTheme, setTheme } from "../theme.ts";
 
-interface State { shop: Shop; chains: { name: string; branches: Branch[] }[] }
+interface State { shop: Shop; chains: { name: string; branches: Branch[] }[]; agents: Agent[] }
 
 export function Settings() {
   const [state, setState] = useState<State | "expired" | "error">();
@@ -46,6 +47,7 @@ export function Settings() {
       <main>
         <Store state={state} chosen={(shop) => setState({ ...state, shop })} />
         <Look />
+        <Agents first={state.agents} />
         <section>
           <h2 className="department">הפרטים שלי</h2>
           <p className="note">כדי למחוק את הרשימות וכל מה ששמרתי עליכם, כתבו לי בוואטסאפ ״מחק אותי״. אבקש אישור לפני שאמחק.</p>
@@ -105,6 +107,38 @@ function Store({ state: { shop, chains }, chosen }: { state: State; chosen: (sho
       <button className="quiet" onClick={() => setOpen(false)}>להשאיר את {shop.name}</button>
       </>}
       <p className="note">המחירים מגיעים מהקבצים שהרשתות מפרסמות לפי חוק, פעם ביום. סניף שלא מופיע כאן עוד לא מוכר לי.</p>
+    </section>
+  );
+}
+
+/** Personal agents that may use the lists. Connecting starts in WhatsApp, because this page's link lives for a week. */
+function Agents({ first }: { first: Agent[] }) {
+  const [agents, setAgents] = useState(first);
+  const [busy, setBusy] = useState<string>();
+  const [message, setMessage] = useState<string>();
+  const cut = async ({ id, name }: Agent) => {
+    if (busy) return;
+    setBusy(id);
+    setMessage(undefined);
+    try {
+      const r = await fetch("/api/agents", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }), signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Error(String(r.status));
+      setAgents((await r.json()).agents);
+      setMessage(`ניתקתי את ${name}. הוא כבר לא רואה את הרשימות.`);
+    } catch { setMessage("לא הצלחתי לנתק. בדקו את החיבור ונסו שוב."); }
+    setBusy(undefined);
+  };
+  return (
+    <section>
+      <h2 className="department">סוכנים מחוברים</h2>
+      <p className="status" role="status">{message}</p>
+      {agents.map((a) => (
+        <div key={a.id} className="agent">
+          <span className="name"><bdi>{a.name}</bdi><small className="line">{a.canWrite ? "קריאה, הוספה וסימון" : "קריאה בלבד"}. שימוש אחרון: {a.used}</small></span>
+          <button className="quiet" disabled={!!busy} aria-label={`לנתק את ${a.name}`} onClick={() => void cut(a)}>לנתק</button>
+        </div>
+      ))}
+      <p className="note">{agents.length ? "כדי לחבר עוד סוכן" : "סוכן אישי, כמו Muse או Claude, יכול לקרוא את הרשימות ולהכין מהן קנייה. כדי לחבר אחד"}, כתבו לי בוואטסאפ ״לחבר סוכן״.</p>
     </section>
   );
 }

@@ -125,3 +125,7 @@ test("the settings, by any of their names", () => {
   for (const t of ["הגדרות", "להחליף סופר", "לשנות סניף", "באיזה סניף אני", "מצב כהה"]) assert.equal(parseMessage(t).intent, "settings", t);
   for (const t of ["סוכריות", "חלב, הגדרות טובות"]) assert.equal(parseMessage(t).intent, "add", t);
 });
+test("connecting an agent is a command, and never an item", () => {
+  for (const t of ["לחבר סוכן", "תחבר את Muse", "לחבר ל-Claude", "סוכן אישי", "חיבור לסוכן אישי"]) assert.equal(parseMessage(t).intent, "agent", t);
+  for (const t of ["לנתק סוכן", "לנתק את הסוכן"]) assert.equal(parseMessage(t).intent, "settings", t);
+});

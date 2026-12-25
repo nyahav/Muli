@@ -166,3 +166,16 @@ dialog::backdrop { background: rgb(17 17 17 / 0.55); }
 dialog form { display: grid; gap: 12px; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* Personal agents */
+.agent { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-bottom: 6px; padding: 8px 14px; border-radius: 4px; background: var(--surface); font-weight: 600; }
+.agent .name { min-width: 0; overflow-wrap: anywhere; }
+.agent .quiet { flex-shrink: 0; padding: 0 12px; }
+.copy { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); }
+.copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; direction: ltr; text-align: left; font: 600 1rem/1.4 ui-monospace, monospace; }
+.copy .quiet { flex-shrink: 0; padding: 0 12px; }
+.how { margin: 12px 0 0; padding-inline-start: 24px; list-style: decimal; }
+.how li { margin-bottom: 10px; }
+.connect .picks { margin-bottom: 12px; }
+.connect .title { display: block; margin: 16px 0 6px; font-weight: 600; }
+.connect .code { width: 100%; direction: ltr; text-align: center; text-transform: uppercase; letter-spacing: 0.12em; font-size: 1.25rem; }

@@ -141,7 +141,7 @@ async function afterLeaving(db: pg.PoolClient, list: SharedList, manager?: Membe
 // ---------- What the others did ----------
 
 /** Said once, with their next answer. Muli never writes first. */
-async function tell(db: pg.PoolClient, users: string[], text: string): Promise<void> {
+export async function tell(db: pg.PoolClient, users: string[], text: string): Promise<void> {
   await db.query("update users set notice = right(concat_ws(E'\\n', notice, $2::text), 600) where id = any($1) and strpos(coalesce(notice, ''), $2) = 0", [users, text]);
 }
 export async function tellOthers(db: pg.PoolClient, listId: string, text: string): Promise<void> {

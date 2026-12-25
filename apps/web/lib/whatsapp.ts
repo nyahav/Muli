@@ -40,7 +40,7 @@ async function sendAnswer(to: string, { text, link, buttons, menu }: Reply): Pro
     const interactive = buttons?.length
       ? { type: "button", body: { text }, action: { buttons: buttons.map((reply) => ({ type: "reply", reply })) } }
       : menu ? { type: "list", body: { text }, action: { button: menu.button, sections: [{ rows: menu.rows }] } }
-      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לכל המתכונים" : link!.includes("/deals#") ? "לכל המבצעים" : link!.includes("/week#") ? "לפתוח את התוכנית" : link!.includes("/settings#") ? "להגדרות" : "לפתוח את הרשימה", url: link } } };
+      : { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: link!.includes("/recipes#") ? "לכל המתכונים" : link!.includes("/deals#") ? "לכל המבצעים" : link!.includes("/week#") ? "לפתוח את התוכנית" : link!.includes("/settings#") ? "להגדרות" : link!.includes("/connect#") ? "איך מחברים" : "לפתוח את הרשימה", url: link } } };
     try {
       return await send(to, { type: "interactive", interactive });
     } catch (e) {
