@@ -2,6 +2,7 @@
 export const SITE = {
   /** Where the site lives. A folder in the address works too. */
   url: (process.env.SITE_URL || "https://muli.example").replace(/\/*$/, "/"),
+  description: "כותבים למלי בוואטסאפ מה חסר בבית. הוא מסדר רשימה לפי מחלקות, מחשב כמה יוצא בסופר שלכם ומוצא מבצעים. בלי להתקין כלום.",
   /** Muli's own WhatsApp number, digits only: "972501234567". While empty, the site says "בקרוב". */
   whatsapp: "",
   /** Muli's own mailbox. While empty, the site says it is on its way. */

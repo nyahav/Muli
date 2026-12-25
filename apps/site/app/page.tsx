@@ -21,7 +21,18 @@ const QUESTIONS: [string, string][] = [
 ];
 
 export default function Home() {
-  const facts = { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: "he", mainEntity: QUESTIONS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) };
+  const muli = { "@id": `${SITE.url}#muli` };
+  // Who Muli is, for search engines and chats. Only what the page itself says.
+  const facts = { "@context": "https://schema.org", "@graph": [
+    { "@type": "Organization", ...muli, name: "מלי", alternateName: "Muli", url: SITE.url, logo: `${SITE.url}apple-icon.png`, ...(SITE.email && { email: SITE.email }) },
+    { "@type": "WebSite", name: "מלי", alternateName: "Muli", url: SITE.url, inLanguage: "he", publisher: muli },
+    {
+      "@type": "SoftwareApplication", name: "מלי", alternateName: "Muli", url: SITE.url, description: SITE.description, inLanguage: "he", publisher: muli,
+      applicationCategory: "ShoppingApplication", operatingSystem: "WhatsApp", image: `${SITE.url}share.png`,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "ILS", availability: `https://schema.org/${SITE.whatsapp ? "InStock" : "PreOrder"}` },
+    },
+    { "@type": "FAQPage", inLanguage: "he", mainEntity: QUESTIONS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+  ] };
   return (
     <>
       <a className="skip" href="#main">דילוג לתוכן</a>

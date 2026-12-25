@@ -7,7 +7,7 @@ const text = Assistant({ subsets: ["hebrew", "latin"], variable: "--font-text" }
 const display = Karantina({ subsets: ["hebrew", "latin"], weight: "700", variable: "--font-display" });
 
 const title = "מלי, רשימת הקניות שחיה בוואטסאפ";
-const description = "כותבים למלי בוואטסאפ מה חסר בבית. הוא מסדר רשימה לפי מחלקות, מחשב כמה יוצא בסופר שלכם ומוצא מבצעים. בלי להתקין כלום.";
+const { description } = SITE;
 const picture = { url: `${SITE.url}share.png`, width: 1200, height: 630, alt: "מלי, העגלה שחושבת בשבילך" };
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),

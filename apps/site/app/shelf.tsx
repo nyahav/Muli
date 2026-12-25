@@ -18,7 +18,7 @@ export function Hero() {
   return (
     <section className="hero">
       <div className="pitch">
-        <h1>תגידו<br />למלי.</h1>
+        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי.</h1>
         <p>כותבים בוואטסאפ מה חסר בבית. מלי מסדר רשימה לפי מחלקות ומחשב כמה יוצא בסופר שלכם, עוד לפני שיצאתם.</p>
         <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
       </div>
