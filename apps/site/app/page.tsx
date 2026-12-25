@@ -51,7 +51,7 @@ export default function Home() {
           <div className="receipt">
             <p className="shopname">מלי</p>
             <p>העגלה שחושבת בשבילך</p>
-            <ul>{AISLES.map((a) => <li key={a.id}><a href={`#${a.id}`}>{a.sign}</a><i /><span>יש</span></li>)}<li><span>אפליקציה להתקין</span><i /><span>אין</span></li></ul>
+            <ul>{AISLES.map((a) => <li key={a.id}><a href={`#${a.id}`}>{a.sign}</a><i /><span>יש</span></li>)}<li><Link href="/agent">חיבור לסוכן חכם</Link><i /><span>יש</span></li><li><span>אפליקציה להתקין</span><i /><span>אין</span></li></ul>
             <p className="bars" aria-hidden="true" />
             <p>תודה ולהתראות במעבר הבא</p>
           </div>

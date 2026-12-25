@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0a5cff" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <html lang="he" dir="rtl" className={`${text.variable} ${display.variable}`} suppressHydrationWarning><head>
+  return <html lang="he" dir="rtl" data-scroll-behavior="smooth" className={`${text.variable} ${display.variable}`} suppressHydrationWarning><head>
     <meta name="darkreader-lock" />{/* The site has its own dark look. The Dark Reader extension made the products unreadable. */}
     <script dangerouslySetInnerHTML={{ __html: SAVED_LOOK }} />
   </head><body>{children}</body></html>;
