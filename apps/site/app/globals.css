@@ -124,10 +124,17 @@ details p { max-width: 40rem; padding-bottom: 20px; }
 .write p { max-width: 34rem; margin-bottom: 14px; }
 .write .start { margin-top: 14px; }
 
-.bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 40px; padding: 28px var(--side) 40px; border-top: 2px solid var(--ink); }
-.bottom nav { display: flex; gap: 24px; }
-.bottom nav a { display: inline-flex; align-items: center; min-height: 48px; }
-.bottom p { flex: 1 1 24rem; font-size: 0.9375rem; color: var(--ink-soft); }
+/* The way out: dark like the aisle signs, with the last shelf of links */
+.bottom { padding: clamp(40px, 5vw, 64px) var(--side) 32px; background: var(--ink); color: #fff; font-size: 0.9375rem; }
+.bottom :focus-visible { outline-color: var(--deal); }
+.shelves { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px clamp(24px, 5vw, 72px); margin-bottom: 32px; padding-bottom: 32px; border-bottom: 2px solid rgb(255 255 255 / 0.3); }
+.about { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; font-size: 1.125rem; }
+.bottom .logo { --ink: #fff; --surface: #111; color: #fff; }
+.bottom nav { display: flex; flex-direction: column; align-items: flex-start; }
+.bottom h2 { margin-bottom: 6px; font-size: 1.75rem; }
+.bottom nav a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-size: 1.0625rem; font-weight: 400; text-decoration: none; }
+.bottom nav a:hover { color: var(--deal); text-decoration: underline; }
+.rights { margin-bottom: 6px; font-weight: 600; }
 
 .paper { max-width: 46rem; min-height: 60vh; margin: auto; padding: clamp(40px, 7vw, 80px) 20px; }
 .paper h1 { color: var(--brand); font-size: clamp(4.5rem, 12vw, 8rem); line-height: 0.8; }
@@ -139,6 +146,10 @@ details p { max-width: 40rem; padding-bottom: 20px; }
 @media (max-width: 60rem) {
   .lane, .ask, .end { grid-template-columns: minmax(0, 1fr); }
   .receipt { max-width: 22rem; }
+}
+@media (max-width: 44rem) {
+  .shelves { grid-template-columns: 1fr 1fr; }
+  .about { grid-column: 1 / -1; }
 }
 @media (max-width: 44rem) {
   body { font-size: 1.0625rem; }

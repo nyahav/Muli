@@ -31,12 +31,26 @@ export function Top({ home = false }: { home?: boolean }) {
 export function Bottom() {
   return (
     <footer className="bottom">
-      <Logo />
-      <nav aria-label="עוד דפים">
-        <Link href="/privacy">פרטיות</Link>
-        <Link href="/accessibility">נגישות</Link>
-        <Link href="/#contact">צור קשר</Link>
-      </nav>
+      <div className="shelves">
+        <div className="about">
+          <Logo />
+          <p>העגלה שחושבת בשבילך</p>
+          <Start />
+        </div>
+        <nav aria-labelledby="bottom-site">
+          <h2 id="bottom-site">באתר</h2>
+          <Link href="/#aisles">איך משתמשים</Link>
+          <Link href="/#questions">שאלות ותשובות</Link>
+          <Link href="/#contact">צור קשר</Link>
+        </nav>
+        <nav aria-labelledby="bottom-legal">
+          <h2 id="bottom-legal">מידע משפטי</h2>
+          <Link href="/terms">תנאי שימוש</Link>
+          <Link href="/privacy">מדיניות פרטיות</Link>
+          <Link href="/accessibility">הצהרת נגישות</Link>
+        </nav>
+      </div>
+      <p className="rights">© {SITE.legal.slice(-4)} מלי. כל הזכויות שמורות.</p>
       <p>המחירים בדף הם דוגמה מ-{SITE.updated}. המחיר הקובע הוא תמיד בקופה. מלי אינו קשור לרשתות השיווק, והשמות שלהן שייכים להן.</p>
     </footer>
   );

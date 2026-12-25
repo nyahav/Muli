@@ -6,6 +6,11 @@ export const SITE = {
   whatsapp: "",
   /** Muli's own mailbox. While empty, the site says it is on its way. */
   email: "",
+  /** Who runs Muli: a person or a company. The legal pages name them once this is set. */
+  owner: "",
+  /** The day the example prices were taken. */
   updated: "24.12.2026",
+  /** The day the terms, privacy and accessibility pages last changed. */
+  legal: "25.12.2026",
 };
 export const whatsappLink = SITE.whatsapp && `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent("היי מלי")}`;

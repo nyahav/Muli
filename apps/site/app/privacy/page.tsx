@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import { SITE } from "../../site.ts";
 import { Bottom, Mail, Top } from "../parts.tsx";
 
-export const metadata: Metadata = { title: "פרטיות", description: "מה מלי שומר, למה, ואיך מוחקים.", alternates: { canonical: `${SITE.url}privacy/` } };
+export const metadata: Metadata = { title: "מדיניות פרטיות", description: "מה מלי שומר, למה, ואיך מוחקים.", alternates: { canonical: `${SITE.url}privacy/` } };
 
 export default function Privacy() {
   return (
     <>
       <Top />
       <main className="paper" id="main">
-        <h1>פרטיות</h1>
+        <h1>מדיניות פרטיות</h1>
         <p className="lead">בקצרה: מלי שומר רק את מה שצריך כדי לנהל לכם רשימת קניות. אין פרסומות, ואין מכירה של מידע. כותבים ״מחק אותי״, והוא מוחק.</p>
+        {SITE.owner && <p>מי שאחראי על המידע הוא {SITE.owner}, שמפעיל את מלי.</p>}
         <h2>מה נשמר</h2>
         <ul>
           <li><b>מספר הטלפון:</b> המספר עצמו לא נשמר אצלנו. נשמר קוד שנגזר ממנו, כדי לזהות אתכם בפעם הבאה.</li>
@@ -34,8 +35,8 @@ export default function Privacy() {
         <h2>האתר הזה</h2>
         <p>אין בו עוגיות, מדידה או פרסום. חברת האחסון שלו עשויה לרשום פרטי גישה טכניים, כמו כתובת IP, לצורכי אבטחה.</p>
         <h2>הזכויות שלכם</h2>
-        <p>אפשר לבקש לראות את המידע עליכם, לתקן אותו או למחוק אותו. במייל: <Mail />.</p>
-        <p className="small">עודכן ב-{SITE.updated}. אם משהו מהותי ישתנה, נעדכן כאן.</p>
+        <p>אפשר לבקש לראות את המידע עליכם, לתקן אותו או למחוק אותו. במייל: <Mail />. אם לא קיבלתם מענה, אפשר לפנות גם לרשות להגנת הפרטיות.</p>
+        <p className="small">עודכן ב-{SITE.legal}. אם משהו מהותי ישתנה, נעדכן כאן.</p>
       </main>
       <Bottom />
     </>

@@ -3,5 +3,5 @@ import { SITE } from "../site.ts";
 
 export const dynamic = "force-static";
 export default function sitemap(): MetadataRoute.Sitemap {
-  return ["", "privacy/", "accessibility/"].map((page) => ({ url: SITE.url + page }));
+  return ["", "terms/", "privacy/", "accessibility/"].map((page) => ({ url: SITE.url + page }));
 }
