@@ -140,15 +140,16 @@ button:is(:hover, :focus-visible) .art { transform: translateY(-10px) rotate(-3d
 .signs { overflow: clip; padding: clamp(48px, 7vw, 88px) var(--side) clamp(40px, 5vw, 64px); background: var(--night); color: #fff; }
 .signs ul { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 24px 14px; margin-top: 36px; }
 .signs a { position: relative; display: block; color: #fff; text-decoration: none; }
-.signs svg { display: block; width: 100%; overflow: visible; fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.signs .basket { fill: var(--brand); transition: fill 160ms; }
-.signs .grip { stroke-width: 7; }
-.signs .wheel { fill: var(--night); transform-box: fill-box; transform-origin: center; }
-.signs .wheel path { stroke-width: 2; }
+.cart { position: relative; display: block; color: #fff; }
+.cart svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--frame, #fff); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.cart .basket { fill: var(--brand); transition: fill 160ms; }
+.cart .grip { stroke-width: 7; }
+.cart .wheel { fill: var(--hub, var(--night)); transform-box: fill-box; transform-origin: center; }
+.cart .wheel path { stroke-width: 2; }
 .load { position: absolute; top: 17.5%; left: 5%; width: 73%; height: 49%; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: color 160ms; font: 700 clamp(1.75rem, 2.3vw, 2.125rem)/0.9 var(--font-display), sans-serif; white-space: nowrap; }
-.load small, .sign small { display: block; font: 600 0.875rem/1.2 var(--font-text), sans-serif; }
-.signs a:is(:hover, :focus-visible) .basket { fill: var(--deal); }
-.signs a:is(:hover, :focus-visible) .load { color: #111; }
+.load small { display: block; font: 600 0.875rem/1.2 var(--font-text), sans-serif; }
+:is(.signs, .floor) a:is(:hover, :focus-visible) .basket { fill: var(--deal); }
+:is(.signs, .floor) a:is(:hover, :focus-visible) .load { color: #111; }
 .signs ul:not(.going) a:is(:hover, :focus-visible) { animation: nudge 420ms ease-out; }
 .signs a:focus-visible { outline-color: var(--deal); }
 @keyframes nudge { 35% { transform: translateX(-9px) rotate(-1.5deg); } 70% { transform: translateX(3px); } }
@@ -161,16 +162,18 @@ button:is(:hover, :focus-visible) .art { transform: translateY(-10px) rotate(-3d
 @keyframes wheel { 14% { transform: rotate(40deg); } 100% { transform: rotate(-1800deg); } }
 @keyframes fly { 100% { transform: translate(-130px, -520px) rotate(calc(var(--spin) * 3)); } }
 @keyframes fall { 25% { transform: rotate(calc(var(--spin) * 0.12)); } 100% { transform: translateY(560px) rotate(var(--spin)); } }
-.sign { display: inline-block; padding: 10px 18px 12px; border-radius: 4px; background: var(--brand); color: #fff; font: 700 clamp(2rem, 3.2vw, 2.75rem)/1 var(--font-display), sans-serif; }
 
-.lane { outline: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px clamp(24px, 5vw, 72px); padding: 0 var(--side) clamp(56px, 8vw, 104px); }
-/* The cart moves on along the floor from one aisle to the next. */
-.floor { grid-column: 1 / -1; position: relative; height: 76px; margin: 0 calc(var(--side) * -1) 12px; border-bottom: 2px solid var(--ink); }
+/* Three equal parts: what it is, the steps, and the chat. */
+.lane { --gap: clamp(24px, 4vw, 52px); outline: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px var(--gap); padding: 0 var(--side) clamp(56px, 8vw, 104px); }
+/* The aisle's cart stands on the floor, a little further along in each aisle. It takes you to its aisle. */
+.signs + .lane { padding-top: 28px; scroll-margin-top: -16px; }
+.floor { --frame: var(--ink); --hub: var(--shelf); grid-column: 1 / -1; position: relative; margin: 0 calc(var(--side) * -1) 12px; padding-inline: var(--side); border-bottom: 2px solid var(--ink); }
+.floor a { display: block; width: 11rem; margin-bottom: -4px; margin-inline-start: calc((100% - 11rem) * var(--way)); text-decoration: none; }
 .floor::after { content: ""; position: absolute; inset: auto 0 -14px; height: 12px; background: var(--stripes); opacity: 0.16; }
-.floor svg { position: absolute; bottom: -1px; width: 64px; height: 52px; inset-inline-start: clamp(20px, var(--way), calc(100% - 84px)); }
-.intro { align-self: start; }
-.intro h2 { margin: 18px 0 14px; }
-.flow { display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px 28px; align-items: start; }
+.intro { grid-column: 1; align-self: start; }
+.intro p { white-space: pre-line; }
+.intro h2 { margin-bottom: 14px; }
+.flow { grid-column: span 2; display: grid; grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); gap: 20px var(--gap); align-items: start; }
 .flow li { border-top: 2px solid var(--line); }
 .flow li button { position: relative; width: 100%; min-height: 48px; padding: 14px 0 18px; color: var(--ink-soft); }
 .flow li strong { display: block; font: 700 1.875rem/1.05 var(--font-display), sans-serif; }
@@ -251,6 +254,7 @@ details p { max-width: 40rem; padding-bottom: 20px; }
 
 @media (max-width: 60rem) {
   .lane, .ask, .end { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-column: 1; }
   .signs ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .receipt { max-width: 22rem; }
 }

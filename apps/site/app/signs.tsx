@@ -1,6 +1,7 @@
 "use client";
 
 import { type MouseEvent, useRef, useState } from "react";
+import { Cart } from "./cart.tsx";
 
 const TRIP_MS = 1150;
 
@@ -35,14 +36,7 @@ export function Signs({ aisles }: { aisles: { id: string; sign: string }[] }) {
     <ul ref={list} className={going ? "going" : undefined}>{aisles.map((a, i) => (
       <li key={a.id}>
         <a href={`#${a.id}`} onClick={(e) => go(e, a.id)}>
-          <svg viewBox="0 0 160 124" aria-hidden="true">
-            <path className="frame" d="M150 9h-14l-20 84H36" /><path className="grip" d="M142 9h14" />
-            <path className="basket" d="M8 22h117a5 5 0 0 1 5 6l-12 48a8 8 0 0 1-8 6H31a8 8 0 0 1-8-6L3 28a5 5 0 0 1 5-6z" />
-            <path className="frame" d="M48 93v8M106 93v8" />
-            <g className="wheel"><circle cx="48" cy="109" r="9" /><path d="M48 104v10M43 109h10" /></g>
-            <g className="wheel"><circle cx="106" cy="109" r="9" /><path d="M106 104v10M101 109h10" /></g>
-          </svg>
-          <span className="load"><small>מעבר {i + 1}</small>{a.sign}</span>
+          <Cart n={i + 1} sign={a.sign} />
         </a>
       </li>
     ))}</ul>

@@ -1,5 +1,6 @@
 // The flows. Muli's words here are the real ones, only shorter.
 import type { ReactNode } from "react";
+import { Cart } from "./cart.tsx";
 import { Bubble, Chat, type Message } from "./chat.tsx";
 import { Flow, Shopping, type Step } from "./flow.tsx";
 import { Tag } from "./parts.tsx";
@@ -10,7 +11,7 @@ interface Aisle { id: string; sign: string; title: string; text: string; steps: 
 
 export const AISLES: Aisle[] = [
   {
-    id: "list", sign: "רשימה", title: "כותבים איך שמדברים", text: "בלי טפסים ובלי קטגוריות. הודעה אחת עם הכול, או עשר הודעות לאורך השבוע.",
+    id: "list", sign: "רשימה", title: "כותבים איך שמדברים", text: "בלי טפסים ובלי קטגוריות.\nהודעה אחת עם הכול, או עשר הודעות לאורך השבוע.",
     steps: [
       { do: "כותבים מה חסר", why: "עם כמויות או בלי. מלי מסדרת לפי המחלקות בסופר.", show: talk(
         { me: true, text: "חלב 2, ביצים, עגבניות ו-2 קילו מלפפונים" },
@@ -44,7 +45,7 @@ export const AISLES: Aisle[] = [
     ],
   },
   {
-    id: "week", sign: "השבוע", title: "מה אוכלים השבוע?", text: "ארבע ארוחות, קנייה אחת. מחליפים כל יום שלא מתאים.",
+    id: "week", sign: "השבוע", title: "מה אוכלים השבוע?", text: "מלי מציעה ארוחות לשבוע, עם קנייה אחת לכולן.\nאתם קובעים לכמה ימים, ומחליפים מה שלא מתאים.",
     steps: [
       { do: "מבקשים תוכנית", why: "מלי מציעה ארוחות ומחשבת את הקנייה לכולן.", show: talk(
         { me: true, text: "תכנון שבועי" }, { text: "*התוכנית לשבוע:*\nשישי: קובה סלק ל-6\nראשון: קוסקוס עם ירקות ל-4\nשלישי: מרק כתום ל-6\nרביעי: שניצל ל-4\n\n*לקנות:* 18 פריטים, בערך *176 ₪*." }) },
@@ -98,9 +99,8 @@ export function Aisles() {
       </nav>
       {AISLES.map((a, i) => (
         <section key={a.id} id={a.id} tabIndex={-1} className="lane" aria-labelledby={`${a.id}-title`}>
-          <div className="floor" aria-hidden="true" style={{ "--way": `${(i / (AISLES.length - 1)) * 100}%` } as React.CSSProperties}><svg viewBox="2 0 74 60"><path d="M70 8h-6.5L54 47H17" fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><path d="M66 8h6" stroke="var(--link)" strokeWidth="5.2" strokeLinecap="round" /><path d="M6.5 17h52.3a2 2 0 0 1 2 2.5l-4.6 19.4a4 4 0 0 1-3.9 3.1H16.2a4 4 0 0 1-3.8-2.7L4.6 19.7A2 2 0 0 1 6.5 17z" fill="#0a5cff" /><path d="M22 47v3.5M48.5 47v3.5" stroke="var(--ink)" strokeWidth="3.6" /><g fill="var(--surface)" stroke="var(--ink)" strokeWidth="3"><circle cx="48.5" cy="54" r="4" /><circle cx="21" cy="54" r="4" /></g></svg></div>
+          <p className="floor"><a href={`#${a.id}`} style={{ "--way": i / (AISLES.length - 1) } as React.CSSProperties}><Cart n={i + 1} sign={a.sign} /></a></p>
           <div className="intro">
-            <p className="sign"><small>מעבר {i + 1}</small>{a.sign}</p>
             <h2 id={`${a.id}-title`}>{a.title}</h2>
             <p>{a.text}</p>
           </div>
