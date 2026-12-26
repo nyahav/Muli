@@ -55,7 +55,7 @@ export function Hero() {
   return (<>
     <section className="hero">
       <div className="pitch">
-        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי</h1>
+        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי.</h1>
         <Cares />
         <div className="ways">{!whatsappLink && <a className="start" href="#try">נסו את מלי כאן</a>}<Start /></div>
       </div>
