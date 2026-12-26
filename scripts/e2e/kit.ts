@@ -9,6 +9,21 @@ const PORT = 3999, SECRET = "e2e-secret";
 export const site = `http://localhost:${PORT}`, MULI = "15550009999";
 const phones = new Map<string, Person>(), owners = new Map<string, Person>(); // by number, and by message id
 
+/** Receipts the stand-in has, by the code in their link. */
+const receipts = new Map<string, any>();
+export function giveReceipt(code: string, date: string, total: number, items: object[], more: object = {}): void {
+  receipts.set(code, { id: randomUUID(), businessID: "048924d9-4eb1-47eb-8210-07e614beca6f", receiptType: "Purchase", createdDate: `${date}T18:30:00Z`, total, items,
+    cashierName: "SECRET", loyaltyID: "SECRET", additionalData: [{ key: "SECRET", value: null }], payments: [{ lastDigits: "4242" }], tBranch: { internalID: "019" }, ...more });
+}
+
+/** The same at the other receipts company, where the link is "/1289/<code>". */
+export function givePairzon(code: string, date: string, total: number, items: object[]): string {
+  const id = randomUUID();
+  receipts.set(code, { id, businessID: "6d331b2b-3993-4461-ad76-edd9fcf9b304", documentType: "receipt", createdDate: `${date}T18:19:07`, total, items, storeInternalID: "514",
+    cashierName: "SECRET", loyaltyName: "SECRET", payments: [{ name: "SECRET" }], store: { phone: "SECRET" } });
+  return id;
+}
+
 /** One person: a phone, a profile name, and a page of their own. */
 export class Person {
   replies: string[] = []; buttons: { id: string; title: string }[] = []; rows: { id: string; title: string; description: string }[] = []; link = ""; cookie = "";
@@ -41,7 +56,7 @@ export class Person {
     const base = { id, from: this.number };
     const message = text === null ? { ...base, type: "audio" }
       : text.startsWith("menu:") ? { ...base, type: "interactive", interactive: { type: "list_reply", list_reply: { id: text, title: "x" } } }
-      : /^(list|recipe|week|pick):/.test(text) ? { ...base, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
+      : /^(list|recipe|week|pick|usual):/.test(text) ? { ...base, type: "interactive", interactive: { type: "button_reply", button_reply: { id: text, title: "x" } } }
       : { ...base, type: "text", text: { body: text } };
     const value = { metadata: { phone_number_id: "1", display_phone_number: MULI }, contacts: [{ wa_id: this.number, profile: { name: this.name } }], messages: [message] };
     const body = JSON.stringify({ entry: [{ changes: [{ value }] }] });
@@ -133,6 +148,12 @@ export async function run(name: string, place: number, topic: (kit: Kit) => Prom
 /** Starts the real server against a stand-in for WhatsApp. Nothing leaves this computer. */
 export async function start(): Promise<() => void> {
   const fake = createServer((req, res) => {
+    const [, code] = req.url!.match(/^\/r\/(\w+)$/) ?? [], [, id] = req.url!.match(/^\/api\/receipts\/([\w-]+)$/) ?? [];
+    if (code) { const r = receipts.get(code); res.writeHead(r ? 301 : 404, r && { location: `https://receipts.weezmo.com/cms.html?q=${r.id}&b=1` }).end(); return; }
+    if (id) { res.end(`\uFEFF${JSON.stringify([...receipts.values()].filter((r) => r.id === id))}`); return; }
+    const [, shop, short] = req.url!.match(/^\/(\d+)\/(\w+)$/) ?? [], [, doc] = req.url!.match(/^\/v1\.0\/documents\/([\w-]+)\?p=1289$/) ?? [];
+    if (short) { const r = shop === "1289" ? receipts.get(short) : undefined; res.writeHead(r ? 302 : 500, r && { location: `https://public.pairzon.com/${r.businessID}.html?id=${r.id}&p=1289` }).end(); return; }
+    if (doc) { const r = [...receipts.values()].find((r) => r.id === doc); res.writeHead(r ? 200 : 500).end(JSON.stringify(r ?? {})); return; }
     let b = "";
     req.on("data", (d) => (b += d)).on("end", () => {
       const m = JSON.parse(b);
@@ -143,7 +164,7 @@ export async function start(): Promise<() => void> {
   }).listen(3998);
   const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "apps/web", "-p", String(PORT)], {
     env: { ...process.env, WA_APP_SECRET: SECRET, WA_ACCESS_TOKEN: "fake", WA_PHONE_NUMBER_ID: "1", WA_VERIFY_TOKEN: "v",
-      WA_API_BASE: "http://localhost:3998", PUBLIC_URL: `http://localhost:${PORT}`, MULI_WAIT_MS: "300" }, stdio: ["ignore", "pipe", "inherit"] });
+      WA_API_BASE: "http://localhost:3998", MULI_RECEIPTS_BASE: "http://localhost:3998", PUBLIC_URL: `http://localhost:${PORT}`, MULI_WAIT_MS: "300" }, stdio: ["ignore", "pipe", "inherit"] });
   for (let i = 0; i < 60; i++) { if (await fetch(`${site}/api/wa/webhook`).then(() => true, () => false)) break; await sleep(500); }
   return () => { server.kill(); fake.close(); };
 }

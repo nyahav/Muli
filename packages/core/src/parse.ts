@@ -1,3 +1,4 @@
+import { aisleOf } from "./aisles.ts";
 import { OTHER, findDepartment, findExact, normalize } from "./catalog.ts";
 
 // The "rules" reader from the spec: no AI, and later the fallback when AI is down.
@@ -19,7 +20,7 @@ export type Parsed =
   | { intent: "remove"; items: ParsedItem[] }
   | { intent: "price"; query: string }
   | { intent: "deals"; query?: string }
-  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" | "settings" | "agent" };
+  | { intent: "show" | "total" | "new" | "help" | "hello" | "thanks" | "delete_me" | "confirm_delete" | "settings" | "agent" | "usual" | "receipts" | "unclear" };
 
 const UNITS: [Unit, string][] = [
   ["kg", "קילו קג קילוגרם קילוגרמים"],
@@ -38,14 +39,16 @@ export const NUMBERS: Record<string, number> = {
 
 const COMMANDS: [RegExp, Exclude<Parsed["intent"], "add" | "remove" | "price" | "deals">][] = [
   [/^(תפריט|עזרה|help|menu)$/, "help"],
-  [/^(ה?רשימה( שלי)?|מה ברשימה|תראה לי את הרשימה|תראה רשימה)$/, "show"],
+  [/^(ה?רשימה( שלי)?|מה ברשימה|תראה (לי )?(את )?ה?רשימה)$/, "show"],
   [/^כמה (זה )?(יוצא|יצא|ייצא|יעלה|עולה|עולים|הסל|הרשימה)( לי| לנו)?( (הסל|הרשימה|הכל|הכול|הקניות|הקנייה|יוצא|יוצאת|עולה))?( שלי)?$/, "total"],
   [/^(רשימה חדשה|סל חדש|סיימתי|נקה רשימה)$/, "new"],
   [/^(תודה( רבה)?|תודה (מלי|מולי)|מעולה|אחלה|סבבה|ok|אוקיי|אוקי|יופי)$/, "thanks"],
   [/^(ה?הגדרות( שלי)?|settings|(להחליף|לשנות|לבחור|תחליפו?|תשנו?|החלפת|בחירת) (את )?ה?(חנות|סניף|סופר|רשת|ערכת נושא)|(איזה|איזו|באיזה|באיזו) (סופר|סניף|חנות|רשת)( אני| אנחנו)?|(מצב|מראה) (כהה|בהיר))$/, "settings"],
   [/^(?:(?:לחבר|תחברו?|חיבור|להתחבר|התחברות)(?: את)? [לה]?-?(?:סוכן(?: אישי)?|muse|מיוז|claude|קלוד|chatgpt)|(?:קוד ל)?סוכן אישי)$/, "agent"],
   [/^(?:לנתק|תנתקו?|ניתוק)(?: את)? ה?סוכן(?: אישי)?$/, "settings"],
-  [/^מחק אותי$/, "delete_me"],
+  [/^(?:(?:מה )?ה?(?:מוצרים |קניות )?(?:ה?קבועים|ה?קבועות|ה?רגילים|ה?רגילות)(?: שלי| שלנו)?|מה (?:אני|אנחנו) (?:קונה|קונים) בדרך כלל|מה (?:אני|אנחנו) בדרך כלל (?:קונה|קונים)|(?:תציע|תציעי|תציעו|תוסיף|תוסיפי|תוסיפו|להוסיף) (?:לי |את )?ה?(?:קבועים|רגילים))$/, "usual"],
+  [/^(?:ה?קבלות(?: שלי| שלנו)?|ה?היסטורי?ה|היסטורי?ית (?:ה?קניות|ה?קבלות)|ה?קניות שלי|כמה (?:הוצאתי|הוצאנו)(?: החודש| השנה)?)$/, "receipts"],
+  [/^(מחק|תמחק) אותי$/, "delete_me"],
   [/^כן,? למחוק$/, "confirm_delete"],
 ];
 
@@ -56,8 +59,17 @@ const GREETINGS = new RegExp(`^${PAUSE}*(?:(?:${GREETING})(?:${PAUSE}+|$))+`, "i
 /** "היי מלי, חלב וביצים" becomes "חלב וביצים". Empty when the whole message is a greeting. */
 export const withoutGreeting = (text: string): string => text.replace(GREETINGS, "");
 
+const TO_HER: Record<string, string> = {
+  תורידי: "תוריד", הורידי: "הורד", תמחקי: "תמחק", מחקי: "מחק", תסירי: "תסיר", הסירי: "הסר", תראי: "תראה", תוסיפי: "תוסיף", הוסיפי: "הוסף", תקני: "תקנה", קני: "קנה",
+  תחליפי: "תחליף", החליפי: "החלף", תשני: "תשנה", תציעי: "תציע", תחברי: "תחבר", תנתקי: "תנתק", תבטלי: "תבטל", תעבירי: "תעביר",
+};
+const HER = new RegExp(`(^|\\n|: ?)(${Object.keys(TO_HER).join("|")})(?= )`, "g");
+
+/** Muli is a she, so people write "תורידי". The rest of the code reads "תוריד". */
+export const plainCommand = (text: string): string => text.replace(HER, (_, before: string, verb: string) => before + TO_HER[verb]);
+
 export function parseMessage(message: string): Parsed {
-  const text = withoutGreeting(message);
+  const text = plainCommand(withoutGreeting(message));
   if (!text && message) return { intent: "hello" };
   const t = normalize(text);
   for (const [pattern, intent] of COMMANDS) if (pattern.test(t)) return { intent };
@@ -67,7 +79,7 @@ export function parseMessage(message: string): Parsed {
   if (price) return { intent: "price", query: price[1]! };
   const available = t.match(/^(?:איזה|אילו|איזו)\s+(.+?)\s+יש(?:\s+(?:לכם|להם|בסופר))?$/) ?? t.match(/^יש (?:לכם|להם|בסופר)\s+(.+)$/);
   if (available) return { intent: "price", query: available[1]! };
-  const remove = text.trim().match(/^(?:תורידו?|להוריד|הורד|תמחקו?|למחוק|מחק|בלי)\s+(?:את\s+)?([\s\S]+)$/);
+  const remove = text.trim().match(/^(?:תורידו?|להוריד|הורד|תמחקו?|למחוק|מחק|תסירו?|להסיר|הסר|בלי)\s+(?:את\s+)?([\s\S]+)$/);
   if (remove) {
     // "את החלב" means the item "חלב"
     const items = parseItems(remove[1]!).map((i) => (findExact(i.name) ? i : withoutThe(i)));
@@ -77,7 +89,22 @@ export function parseMessage(message: string): Parsed {
   const parts = text.split(/[\n,]/).filter((p) => p.trim());
   // "כלום, מה המבצעים?" has nothing to buy, but it does ask for something.
   if (!items.length && parts.length > 1) for (const part of parts) { const p = parseMessage(part); if (p.intent !== "add" && p.intent !== "hello") return p; }
+  if (isUnclear(text, items)) return { intent: "unclear" };
   return { intent: "add", items };
+}
+
+const ASKED_TO_ADD = /^(?:תוסיף|תוסיפו|תוסיפי|להוסיף|לקנות|תקנה|תקנו|תקני)\s/;
+
+/** A sentence with nothing we know in it. Short words we don't know, such as "ליים", are still something to buy. */
+function isUnclear(text: string, items: ParsedItem[]): boolean {
+  if (ASKED_TO_ADD.test(normalize(text)) || items.some((i) => isKnown(i.name))) return false;
+  return items.some((i) => { const words = i.name.split(" ").length; return words >= 5 || (words >= 3 && i.raw.includes("?")); });
+}
+
+/** Names a product anywhere in it, or starts like something on the shelves. */
+function isKnown(name: string): boolean {
+  const words = name.split(" ");
+  return words.some((w, n) => (w.length > 2 && !!findExact(w)) || (n > 0 && !!findExact(`${words[n - 1]} ${w}`))) || aisleOf(words.slice(0, 2).join(" ")) !== OTHER;
 }
 
 function withoutThe(item: ParsedItem): ParsedItem {

@@ -7,7 +7,7 @@ const SESSION_DAYS = 30;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 /** A private link that works for 7 days. The secret sits after "#", so servers and logs never see it. */
-export async function createLink(db: Db, accountId: string, page: "l" | "recipes" | "week" | "deals" | "settings" = "l"): Promise<string | undefined> {
+export async function createLink(db: Db, accountId: string, page: "l" | "recipes" | "week" | "deals" | "settings" | "history" = "l"): Promise<string | undefined> {
   const base = process.env.PUBLIC_URL;
   if (!base) return undefined;
   const token = randomBytes(16).toString("base64url");

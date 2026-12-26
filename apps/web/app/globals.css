@@ -56,7 +56,7 @@ header > :nth-child(3) { justify-self: end; }
 .add input::placeholder { color: var(--ink-soft); opacity: 1; }
 textarea { display: block; width: 100%; padding: 12px; border: 2px solid var(--ink-soft); border-radius: 4px; background: var(--surface); color: inherit; font: inherit; resize: vertical; }
 textarea::placeholder { color: var(--ink-soft); opacity: 1; }
-.cooks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.cooks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 14px; }
 .cook { display: grid; min-height: 48px; padding: 9px 12px; border-radius: 4px; background: var(--surface); color: var(--link); text-decoration: none; }
 .link { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: none; }
 .primary.link { justify-content: center; border-radius: 4px; }
@@ -179,3 +179,16 @@ dialog form { display: grid; gap: 12px; }
 .connect .picks { margin-bottom: 12px; }
 .connect .title { display: block; margin: 16px 0 6px; font-weight: 600; }
 .connect .code { width: 100%; direction: ltr; text-align: center; text-transform: uppercase; letter-spacing: 0.12em; font-size: 1.25rem; }
+
+/* What was bought before */
+.usual { display: grid; flex-shrink: 0; justify-items: center; }
+.usual button { min-height: 44px; padding: 0 12px; }
+.soft { color: var(--ink-soft); font-size: 0.9375rem; font-weight: 400; }
+.spent { display: flex; align-items: baseline; justify-content: space-between; padding: 14px; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); }
+.spent strong { font: 700 2.25rem/1 var(--font-display), sans-serif; }
+.months div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.months dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.receipt summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.receipt ul { padding: 0 14px; }
+.receipt ul li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.receipt .remove { margin: 8px 14px 14px; }

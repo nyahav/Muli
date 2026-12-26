@@ -140,6 +140,7 @@ function OneList({ id, go }: { id: string; go: (id: string) => void }) {
             <Link className="cook" href="/week"><strong>השבוע</strong><small>מה אוכלים</small></Link>
             <Link className="cook" href="/recipes"><strong>מתכונים</strong><small>{basket.recipes?.length ? `${basket.recipes.length === 1 ? "מנה אחת" : `${basket.recipes.length} מנות`} בסל` : "מה מבשלים"}</small></Link>
             <Link className="cook" href="/deals"><strong>מבצעים</strong><small>של היום</small></Link>
+            <Link className="cook" href="/history"><strong>קבועים</strong><small>מה קונים בדרך כלל</small></Link>
           </nav>
         )}
         {elsewhere && !items.length && <section className="empty"><h2>אין כרגע כלום ל{place}</h2></section>}
@@ -398,7 +399,7 @@ function Found({ words, basket, close }: { words: string; basket: Basket; close:
   return (
     <section>
       <div className="found">
-        <h2>{here ? `${here.count === 1 ? "מוצר אחד" : `${here.count} מוצרים`} ל״${here.words}״` : "מחפש…"}</h2>
+        <h2>{here ? `${here.count === 1 ? "מוצר אחד" : `${here.count} מוצרים`} ל״${here.words}״` : "מחפשת…"}</h2>
         <button className="quiet" onClick={close}>לסגור</button>
       </div>
       <p className="status" role="status">{found === "error" && "אין מחירים כרגע. אפשר להוסיף את מה שכתבתם, גם בלי לבחור מוצר."}</p>

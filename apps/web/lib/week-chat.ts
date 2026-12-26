@@ -73,7 +73,7 @@ async function change(db: pg.PoolClient, accountId: string, said: WeekMessage): 
         else unknown.push(d.asked);
       }
       if (said.servings) await setServings(db, accountId, said.servings);
-      return show(db, accountId, unknown.length ? `אני עוד לא מכיר: ${unknown.join(", ")}. אפשר להדביק כאן את המתכון, ואז לשבץ אותו.` : undefined);
+      return show(db, accountId, unknown.length ? `אני עוד לא מכירה: ${unknown.join(", ")}. אפשר להדביק כאן את המתכון, ואז לשבץ אותו.` : undefined);
     }
   }
 }

@@ -1,15 +1,17 @@
-import { type ParsedItem, type Product, PRIVATE, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, parseNew, priceNow, promoText, readSupplier, readWeek, splitList, withSupplier, withoutGreeting } from "@muli/core";
+import { type ParsedItem, type Product, PRIVATE, basketTotal, countItems, formatList, normalize, options, parseItems, parseMessage, parseNew, plainCommand, priceNow, promoText, readSupplier, readWeek, splitList, withSupplier, withoutGreeting } from "@muli/core";
 import type pg from "pg";
 import { createLink } from "./access.ts";
 import { baseUrl, createCode } from "./agents.ts";
 import { activeBasketId, addItems, choose, signUp, finishBasket, places, readBasket, setSuppliers } from "./basket.ts";
 import { loadDeals, someDeals } from "./deals.ts";
+import { OTHER_RECEIPT, suggestUsuals, takeReceipts, usualButton } from "./history.ts";
 import { type ListAnswer, type ListContext, askToFinish, choose as chooseList, listButton, listChat, notFound } from "./lists-chat.ts";
 import { type SharedList, deletePerson, myLists } from "./lists.ts";
 import { recipeButton, recipeChat } from "./recipe-chat.ts";
 import { takeOffByName } from "./recipes.ts";
 import { weekButton, weekChat } from "./week-chat.ts";
 import { formatPrice, loadShelf, pricesAsOf, shekels } from "./prices.ts";
+import { receiptLinks } from "./receipts.ts";
 import { type Shop, shopOf } from "./shops.ts";
 
 /** The tappable menu. Choosing a row works exactly like writing its words. */
@@ -19,6 +21,7 @@ const MENU: Record<string, { say: string; title: string; description: string }> 
   recipes: { say: "מתכונים", title: "מתכונים", description: "רעיונות לארוחה, והמתכונים שלכם" },
   week: { say: "תוכנית שבועית", title: "התפריט השבועי", description: "ארוחות לכל השבוע, ומה צריך לקנות" },
   total: { say: "כמה יוצא", title: "כמה יוצא הסל?", description: "המחיר בסופר שלכם, לפני שיוצאים" },
+  usual: { say: "הקבועים שלי", title: "הקבועים שלי", description: "מה קונים בדרך כלל, לפי הקבלות ששלחתם" },
   lists: { say: "הרשימות שלי", title: "רשימות משותפות", description: "לבית, ליום הולדת, לחג או למשרד" },
   settings: { say: "הגדרות", title: "הגדרות", description: "באיזה סופר קונים, ומראה בהיר או כהה" },
   help: { say: "עזרה", title: "מה עוד אפשר?", description: "כל מה שאפשר לכתוב לי" },
@@ -38,6 +41,9 @@ const HELP = `*מה אפשר לכתוב לי:*
 "הרשימה"
 קונים גם במקום אחר? "קונים ירקות בירקן"
 "סל חדש"
+להעביר לי קבלה של יוחננוף או של טיב טעם, ואלמד מה אתם קונים
+"הקבועים שלי", למה שקונים בדרך כלל
+"הקבלות שלי", לקניות קודמות
 "רשימה חדשה: חג במשרד", לרשימה עם עוד אנשים
 "הרשימות שלי"
 "הגדרות", לבחירת הסופר
@@ -57,7 +63,7 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
   const touch = (list: SharedList | undefined, what: { changed?: boolean; show?: boolean; total?: boolean }) => touched.set(list?.id ?? "", { ...touched.get(list?.id ?? ""), list, ...what });
   let asked: ListAnswer | undefined;
   let forward: string | undefined;
-  let deals = false, hello = false, showMenu = false, settings = false;
+  let deals = false, history = false, hello = false, showMenu = false, settings = false;
   const shop = await shopOf(db, accountId);
   /** Handles an answer about a recipe, a week or a list, and returns true when nothing is left to read. */
   const use = async (answer: ListAnswer | undefined, list?: SharedList) => {
@@ -72,6 +78,7 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
     return true;
   };
   let at: Date | undefined;
+  const receipts: string[] = [];
   const add = async (items: ParsedItem[], list?: SharedList) => {
     const basket = await activeBasketId(db, accountId, list);
     if (!list) {
@@ -95,17 +102,19 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
     ctx = { ...ctx, lists: await myLists(db, userId) }; // an earlier line may have made or left one
     if (m.type === "button") {
       const id = m.body ?? "";
-      if (await use(await listButton(db, ctx, id) ?? await recipeButton(db, accountId, id) ?? await weekButton(db, accountId, id))) continue;
+      if (await use(await listButton(db, ctx, id) ?? await recipeButton(db, accountId, id) ?? await weekButton(db, accountId, id) ?? await usualButton(db, ctx, id))) continue;
       const choice = await answerChoice(db, ctx, id);
       touch(choice?.list, { total: true });
       if (choice) parts.push(`${choice.name}: רשמתי, ואזכור לפעם הבאה.`);
       continue;
     }
     if (m.type !== "text" || !m.body) {
-      parts.push("אני קורא רק טקסט בינתיים. אפשר לכתוב?");
+      parts.push("אני קוראת רק טקסט בינתיים. אפשר לכתוב?");
       continue;
     }
-    let body = withoutGreeting(m.body.slice(0, 4000));
+    const sentReceipt = receiptLinks(m.body);
+    if (sentReceipt) { if (sentReceipt.other) parts.push(OTHER_RECEIPT); receipts.push(...sentReceipt.ids); continue; }
+    let body = plainCommand(withoutGreeting(m.body.slice(0, 4000)));
     if (!body) { hello = true; continue; }
     if (await use(await listChat(db, ctx, body))) continue;
     // "למשרד: כוסות". Without a name in front, everything is private.
@@ -137,6 +146,10 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
     const p = parseMessage(body);
     switch (p.intent) {
       case "add": await add(p.items, list); break;
+      case "unclear": // what they write under a list's name is meant for it, such as "על האש: שולחן מתקפל ושישה כיסאות"
+        if (list) await add(parseNew(body), list);
+        else parts.push('לא בטוחה שהבנתי, אפשר לנסח אחרת?\nאם זה משהו לקנות, כתבו "תוסיף" לפניו.');
+        break;
       case "remove": {
         const { removed, missing } = await removeItems(db, accountId, p.items, list);
         if (removed.length) parts.push(`הורדתי: ${removed.join(", ")}.`);
@@ -152,8 +165,11 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
         if (list) { await use(await askToFinish(db, ctx, list)); break; }
         await finishBasket(db, accountId, await activeBasketId(db, accountId), false);
         parts.push("הסל סגור. הגלגל שלי כמעט ישר היום. מה חסר לפעם הבאה?");
+        await use(await suggestUsuals(db, accountId, undefined, "אפשר להתחיל מהקבועים:"));
         break;
       case "settings": parts.push(`המחירים אצלכם הם של *${shop.name}*. בהגדרות אפשר לבחור רשת וסניף אחרים, ומראה בהיר או כהה.`); settings = true; break;
+      case "usual": await use(await suggestUsuals(db, accountId, list)); break;
+      case "receipts": parts.push("כאן הקניות הקודמות שלכם, מה חוזר בהן וכמה הוצאתם."); history = true; break;
       case "agent": {
         const code = await createCode(db, accountId);
         parts.push(`סוכן אישי, כמו Muse או Claude, יכול לקרוא את הרשימות שלכם ולהכין מהן קנייה. אם תרשו, הוא גם יוסיף ויסמן.\n\n*מה הוא יראה:* מה חסר, כמויות, מוצרים ומחירים, גם ברשימות משותפות. בלי מספרי טלפון ובלי שמות של חברים. המידע יגיע גם לחברה שמפעילה את הסוכן.\n\n*קוד החיבור: ${code}*\nהוא תקף 10 דקות, לפעם אחת. אל תמסרו אותו לאף אדם.`);
@@ -169,6 +185,8 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
         return { text: ctx.lists.some((l) => l.size > 1) ? "מחקתי הכול. הרשימות המשותפות נשארו לשאר החברים." : "מחקתי הכול." };
     }
   }
+
+  if (receipts.length) { parts.push(await takeReceipts(db, ctx.who, [...new Set(receipts)])); history = true; }
 
   const last = asked as ListAnswer | undefined;
   const waiting = last?.buttons; // a question comes before the list
@@ -196,6 +214,7 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
     buttons = waiting;
   } else if (last?.page) link ??= await createLink(db, accountId, last.page);
   if (settings && !waiting) link ??= await createLink(db, accountId, "settings");
+  if (history && !waiting) link ??= await createLink(db, accountId, "history");
   if (deals && !waiting) link ??= await createLink(db, accountId, "deals");
   if (!waiting) for (const { list, total } of shown) {
     if (!total) continue;
@@ -207,7 +226,7 @@ export async function respond(db: pg.PoolClient, ctx: ListContext, isNew: boolea
   if (hello && !parts.length) return { text: await welcome(db, accountId, shop, isNew), menu };
   if (isNew) {
     parts.unshift(HELLO);
-    parts.push(`המחירים אצלי הם של ${shop.name}. קונים בסופר אחר? כתבו "הגדרות".\nכתבו "תפריט" כדי לראות מה עוד אני יודע.`);
+    parts.push(`המחירים אצלי הם של ${shop.name}. קונים בסופר אחר? כתבו "הגדרות".\nכתבו "תפריט" כדי לראות מה עוד אני יודעת.`);
   } else if (hello) parts.unshift("היי!");
   if (!parts.length) { parts.push("לא הבנתי. כתבו לי מה חסר, או בחרו מהתפריט."); showMenu = true; }
   return { text: [...new Set(parts)].join("\n\n"), link, buttons, forward, ...(!link && !buttons && (last?.menu ? { menu: last.menu } : showMenu && { menu })) };
@@ -228,7 +247,7 @@ async function welcome(db: pg.PoolClient, accountId: string, shop: Shop, isNew: 
   const left = (await readBasket(db, accountId)).items.filter((i) => !i.checked).length;
   const deals = await loadDeals(shop.id).then((d) => d.length, () => 0); // without prices, still say hello
   return [
-    isNew ? "*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים. אני דואג שהבית יהיה מלא ושהקנייה תהיה פשוטה." : `*היי, איזה כיף שחזרתם!* 🛒\n${left ? `ברשימה שלכם: ${countItems(left)}.` : "הרשימה שלכם ריקה כרגע."}`,
+    isNew ? "*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים. אני דואגת שהבית יהיה מלא ושהקנייה תהיה פשוטה." : `*היי, איזה כיף שחזרתם!* 🛒\n${left ? `ברשימה שלכם: ${countItems(left)}.` : "הרשימה שלכם ריקה כרגע."}`,
     [
       '📝 *רשימת קניות:* כתבו מה חסר, למשל "חלב 2, ביצים ועגבניות", ואני אסדר.',
       '💰 *מחיר הסל:* "כמה יוצא", ותדעו לפני שיוצאים.',

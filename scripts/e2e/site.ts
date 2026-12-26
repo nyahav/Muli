@@ -10,7 +10,7 @@ export default async function site({ check, people, db }: Kit): Promise<void> {
   const tried = new Set<string>();
   const say = async (text: string, expect: RegExp, by = me) => {
     tried.add(text);
-    const r = (await by.send(text)).join("\n");
+    const r = await by.say(text, text.startsWith("להזמין") ? 2 : 1); // an invitation is a message of its own
     check(`"${text.replaceAll("\n", " / ")}"`, expect.test(r), r);
     return r;
   };

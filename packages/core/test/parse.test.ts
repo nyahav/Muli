@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Basket, type Op, applyOp, formatList, DEPARTMENTS, parseMessage, parseNew, browseShelf, withoutGreeting, readOps } from "../src/index.ts";
+import { type Basket, type Op, applyOp, formatList, DEPARTMENTS, parseMessage, plainCommand, parseNew, browseShelf, withoutGreeting, readOps } from "../src/index.ts";
 
 const add = (text: string) => {
   const p = parseMessage(text);
@@ -128,4 +128,17 @@ test("the settings, by any of their names", () => {
 test("connecting an agent is a command, and never an item", () => {
   for (const t of ["לחבר סוכן", "תחבר את Muse", "לחבר ל-Claude", "סוכן אישי", "חיבור לסוכן אישי"]) assert.equal(parseMessage(t).intent, "agent", t);
   for (const t of ["לנתק סוכן", "לנתק את הסוכן"]) assert.equal(parseMessage(t).intent, "settings", t);
+});
+
+test("Muli is a she, and people write to her that way", () => {
+  for (const [her, plain] of [["תורידי את הביצים", "תוריד את הביצים"], ["תמחקי חלב", "תמחק חלב"], ["תסירי את החלב", "תוריד את החלב"], ["היי מלי, תורידי חלב", "תוריד חלב"], ["תראי לי את הרשימה", "הרשימה"], ["תראי לי מבצעים", "מבצעים"], ["מחקי אותי", "מחק אותי"], ["תמחקי אותי", "מחק אותי"], ["תוסיפי חלב 2", "תוסיף חלב 2"], ["תחברי סוכן", "לחבר סוכן"]]) {
+    const [a, b] = [her!, plain!].map((t) => { const p = parseMessage(t); return [p.intent, "items" in p && p.items.map((i) => [i.key, i.quantity])]; });
+    assert.deepEqual(a, b, her);
+  }
+  assert.equal(plainCommand("הבית: תורידי חלב"), "הבית: תוריד חלב");
+});
+
+test("a sentence with no product in it is not a grocery", () => {
+  for (const t of ["אני אחזור אליך מחר בבוקר עם תשובה", "אתמול היה ממש נחמד אצל ההורים שלי", "הגיעה אליך הודעה חדשה מהבנק שלך", "נוכל לדבר אחר כך?"]) assert.equal(parseMessage(t).intent, "unclear", t);
+  for (const t of ["ליים", "ליים, קייל, פיטאיה, רוקט, ארטישוק", "מתנה ליום הולדת", "תוסיף כדור ים גדול לילדים של השכנים", "חלב\nאני אחזור אליך מחר בבוקר עם תשובה", "קפסולות קפה חזק במיוחד של נספרסו", "נייר עטיפה צבעוני גדול למתנות של הילדים"]) assert.equal(parseMessage(t).intent, "add", t);
 });

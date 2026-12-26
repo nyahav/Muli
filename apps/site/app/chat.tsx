@@ -19,7 +19,7 @@ export function Bubble({ me, who, text, buttons, link }: Message) {
 export const Icon = ({ d }: { d: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 
 /** A chat that looks like the one people have on their phone. The bottom row is only for the one they can write in. */
-export function Chat({ status = "מחובר", wall, children, bottom }: { status?: string; wall?: Ref<HTMLDivElement>; children: ReactNode; bottom?: ReactNode }) {
+export function Chat({ status = "מחוברת", wall, children, bottom }: { status?: string; wall?: Ref<HTMLDivElement>; children: ReactNode; bottom?: ReactNode }) {
   return (
     <div className={bottom ? "phone live" : "phone"}>
       <div className="bar">

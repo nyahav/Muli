@@ -49,9 +49,14 @@ export default async function core({ check, person, site }: Kit): Promise<void> 
   check("WhatsApp shows page changes", r[0]!.includes("אורז × 2") && r[0]!.includes("כבר בעגלה: 1") && !/^לחם/m.test(r[0]!), r);
   const next = await (await send("/api/basket", { ops: [{ basketId: basket.id, type: "finish", carry: true }] }, cookie)).json();
   check("finish carries what is left", next.id !== basket.id && next.items.length === 5, next);
+  r = await me.send("אני אחזור אליך מחר בבוקר עם תשובה");
+  const calm = await (await fetch(`${site}/api/basket`, { headers: { cookie } })).json();
+  check("a sentence it doesn't understand stays off the list", r[0]!.includes("לא בטוחה שהבנתי, אפשר לנסח אחרת?") && calm.items.length === 5, [r, calm.items]);
   r = await me.send(null);
   check("voice note", r[0]!.includes("רק טקסט"), r);
-  await me.send("מחק אותי");
+  r = await me.send("תורידי את הקפה");
+  check("spoken to as a she", !r.join().includes("תורידי"), r);
+  await me.send("מחקי אותי");
   r = await me.send("כן, למחוק");
   check("deleted", r[0] === "מחקתי הכול.", r);
   check("deleting also ends the page session", (await fetch(`${site}/api/basket`, { headers: { cookie } })).status === 401);

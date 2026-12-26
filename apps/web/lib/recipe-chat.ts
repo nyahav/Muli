@@ -16,7 +16,7 @@ export interface RecipeAnswer {
   /** The shared list it is about. Missing for the private one. */
   list?: Draft["list"];
   /** Offer a button to this page. */
-  page?: "recipes" | "week" | "deals";
+  page?: "recipes" | "week" | "deals" | "history";
 }
 
 const YES = /^(כן|להוסיף|תוסיף|תוסיפי|תוסיפו|הוסף|יאללה|אישור|מאשרת?|סבבה|אוקיי|אוקי|ok)( את)?( לרשימה| הכול| הכל)?$/;
@@ -75,7 +75,7 @@ export async function recipeChat(db: pg.PoolClient, accountId: string, message: 
   const request = readRecipeRequest(message, own);
   if (!request) return undefined;
   if (request.unknown) {
-    return { page: "recipes", text: `אני עוד לא מכיר מתכון ל${/^[a-z0-9]/i.test(request.unknown) ? "-" : ""}${request.unknown}. אפשר להדביק כאן מתכון עם המצרכים, ואהפוך אותו לרשימת קניות.` };
+    return { page: "recipes", text: `אני עוד לא מכירה מתכון ל${/^[a-z0-9]/i.test(request.unknown) ? "-" : ""}${request.unknown}. אפשר להדביק כאן מתכון עם המצרכים, ואהפוך אותו לרשימת קניות.` };
   }
   const dishes = await planRequest(db, accountId, request);
   const answer = await show(db, accountId, await writeDraft(db, accountId, dishes, "recipe", list), request.servings !== undefined);

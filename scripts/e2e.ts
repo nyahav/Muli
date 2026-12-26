@@ -4,6 +4,7 @@
 import agent from "./e2e/agent.ts";
 import core from "./e2e/core.ts";
 import deals from "./e2e/deals.ts";
+import history from "./e2e/history.ts";
 import { run, start } from "./e2e/kit.ts";
 import lists from "./e2e/lists.ts";
 import members from "./e2e/members.ts";
@@ -16,7 +17,7 @@ import site from "./e2e/site.ts";
 import suppliers from "./e2e/suppliers.ts";
 import week from "./e2e/week.ts";
 
-const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup, settings, site, agent };
+const TOPICS = { core, menu, prices, recipes, week, suppliers, deals, lists, members, signup, settings, site, agent, history };
 const said = process.argv.slice(2), all = said.includes("all"), names = said.filter((x) => x !== "all");
 const unknown = names.filter((n) => !(n in TOPICS));
 if (unknown.length) { console.log(`No such topic: ${unknown.join(", ")}. There are: ${Object.keys(TOPICS).join(", ")}.`); process.exit(1); }

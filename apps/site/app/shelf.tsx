@@ -43,11 +43,11 @@ export function Hero() {
   return (
     <section className="hero">
       <div className="pitch">
-        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי.</h1>
-        <p>כותבים בוואטסאפ מה חסר בבית. מלי מסדר רשימה לפי מחלקות ומחשב כמה יוצא בסופר שלכם, עוד לפני שיצאתם.</p>
+        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי,</h1>
+        <Cares />
         <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
       </div>
-      <Chat status={typing ? "מקליד..." : "מחובר"} wall={wall} bottom={
+      <Chat status={typing ? "מקלידה..." : "מחוברת"} wall={wall} bottom={
         <form className="write-row" onSubmit={write}>
           <div className="box">
             <Icon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8 14.5c2 3 6 3 8 0" />
@@ -65,7 +65,7 @@ export function Hero() {
           <Bubble me text="כמה יוצא?" />
           <Bubble text={`*הסל שלך ביוחננוף אור יהודה גדול: ${about ? "בערך " : ""}${total.toFixed(2)} ₪*\n${count(goods.length)}.${about ? "\nמשקל של ירקות, פירות ובשר הוא הערכה." : ""}\nהמחיר הקובע הוא בקופה.`} />
         </> : <><Bubble me text="היי" /><Bubble text={"*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים.\nמה חסר בבית?"} /></>}
-        {lost && !typing && <><Bubble me text={lost} /><Bubble text="כאן באתר אני מכיר רק את מה שעל המדף. בוואטסאפ אפשר לכתוב לי הכול." /></>}
+        {lost && !typing && <><Bubble me text={lost} /><Bubble text="כאן באתר אני מכירה רק את מה שעל המדף. בוואטסאפ אפשר לכתוב לי הכול." /></>}
       </Chat>
       <div className="aisle">
         <p className="hint">נסו: הקישו על מה שחסר לכם</p>
@@ -82,6 +82,24 @@ export function Hero() {
         })}</ul>
       </div>
     </section>
+  );
+}
+
+const CARES = ["רשימה שבועית", "מתכונים טעימים", "היסטוריית קניות", "מבצעים שווים", "פרידה מהאקסל"];
+
+/** The end of the sentence the title starts. The words change, and stand still for people who asked for less motion. */
+function Cares() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => { if (!document.hidden) setN((i) => (i + 1) % CARES.length); }, 2400);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="cares">
+      <span className="sr">ומלי כבר תדאג לכם ל{CARES.join(", ל")}.</span>
+      <span aria-hidden="true">ומלי כבר תדאג לכם <b key={n}>ל{CARES[n]}</b></span>
+    </p>
   );
 }
 
