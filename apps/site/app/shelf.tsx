@@ -43,7 +43,7 @@ export function Hero() {
   return (
     <section className="hero">
       <div className="pitch">
-        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי,</h1>
+        <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי</h1>
         <Cares />
         <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
       </div>
@@ -85,7 +85,7 @@ export function Hero() {
   );
 }
 
-const CARES = ["רשימה שבועית", "מתכונים טעימים", "היסטוריית קניות", "מבצעים שווים", "פרידה מהאקסל"];
+const CARES = ["רשימה שבועית", "מתכונים טעימים", "היסטוריית קניות", "מבצעים שווים", "שתף עם אחרים"];
 
 /** The end of the sentence the title starts. The words change, and stand still for people who asked for less motion. */
 function Cares() {
