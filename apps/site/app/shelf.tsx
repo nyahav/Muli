@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Bubble, Chat, Icon } from "./chat.tsx";
 import { Art, GOODS } from "./goods.tsx";
+import { whatsappLink } from "../site.ts";
 import { Start, Tag } from "./parts.tsx";
 
 const ORDER = ["ירקות ופירות", "חלב וביצים", "לחם ומאפים", "מזווה", "חטיפים ומתוקים", "שתייה", "ניקיון ובית"];
@@ -56,6 +57,7 @@ export function Hero() {
       <div className="pitch">
         <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי</h1>
         <Cares />
+        <div className="ways">{!whatsappLink && <a className="start" href="#try">נסו את מלי כאן</a>}<Start /></div>
       </div>
       <Chat status={typing ? "מקלידה..." : "מחוברת"} wall={wall} bottom={
         <form className="write-row" onSubmit={write}>
@@ -110,7 +112,7 @@ function Cares() {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => { if (!document.hidden) setN((i) => (i + 1) % CARES.length); }, 1400);
+    const timer = setInterval(() => { if (!document.hidden) setN((i) => (i + 1) % CARES.length); }, 2400);
     return () => clearInterval(timer);
   }, []);
   return (

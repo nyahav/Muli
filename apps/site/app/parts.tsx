@@ -7,7 +7,7 @@ import { SITE, whatsappLink } from "../site.ts";
 export function Start() {
   return whatsappLink
     ? <a className="start" href={whatsappLink}>להתחיל בוואטסאפ</a>
-    : <span className="start soon">בקרוב בוואטסאפ</span>;
+    : <span className="soon">בקרוב בוואטסאפ</span>;
 }
 
 export function Tag({ price, about = false, plain = false }: { price: number; about?: boolean; plain?: boolean }) {
