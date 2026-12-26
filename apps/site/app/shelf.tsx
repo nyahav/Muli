@@ -16,7 +16,8 @@ export function Hero() {
   const [answered, setAnswered] = useState(taken); // Muli needs a moment to answer, like in the real chat
   const [lost, setLost] = useState<string>();
   const [draft, setDraft] = useState("");
-  const wall = useRef<HTMLDivElement>(null);
+  const wall = useRef<HTMLDivElement>(null), shelf = useRef<HTMLUListElement>(null);
+  const [ends, setEnds] = useState({ start: false, end: false }); // is there more of the shelf on each side
   const typing = answered !== taken;
 
   useEffect(() => {
@@ -25,6 +26,16 @@ export function Hero() {
     return () => clearTimeout(timer);
   }, [typing, taken]);
   useEffect(() => { wall.current?.scrollTo({ top: wall.current.scrollHeight }); }, [typing, taken, lost]);
+
+  // The page reads from the right, so further along the shelf is a negative scroll.
+  const look = () => {
+    const el = shelf.current;
+    if (!el) return;
+    const gone = Math.abs(el.scrollLeft), start = gone > 4, end = gone < el.scrollWidth - el.clientWidth - 4;
+    setEnds((e) => e.start === start && e.end === end ? e : { start, end });
+  };
+  useEffect(() => { look(); addEventListener("resize", look); return () => removeEventListener("resize", look); }, []);
+  const move = (way: 1 | -1) => shelf.current?.scrollBy({ left: way * shelf.current.clientWidth * 0.75, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   const goods = taken.map((name) => GOODS.find((g) => g.name === name)!);
   const total = goods.reduce((sum, g) => sum + g.price, 0), about = goods.some((g) => g.about);
@@ -40,12 +51,11 @@ export function Hero() {
   const answer = [`סידרתי. ${count(goods.length)} ברשימה:`,
     ...ORDER.map((d) => goods.filter((g) => g.department === d)).filter((g) => g.length).map((g) => `\n${g[0]!.icon} *${g[0]!.department}*\n${g.map((x) => x.name).join("\n")}`)].join("\n");
 
-  return (
+  return (<>
     <section className="hero">
       <div className="pitch">
         <h1><small>רשימת קניות בוואטסאפ</small> תגידו<br />למלי</h1>
         <Cares />
-        <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
       </div>
       <Chat status={typing ? "מקלידה..." : "מחוברת"} wall={wall} bottom={
         <form className="write-row" onSubmit={write}>
@@ -67,22 +77,30 @@ export function Hero() {
         </> : <><Bubble me text="היי" /><Bubble text={"*היי, אני מלי!* 🛒\nעגלה עם ראש על הגלגלים.\nמה חסר בבית?"} /></>}
         {lost && !typing && <><Bubble me text={lost} /><Bubble text="כאן באתר אני מכירה רק את מה שעל המדף. בוואטסאפ אפשר לכתוב לי הכול." /></>}
       </Chat>
-      <div className="aisle">
-        <p className="hint">נסו: הקישו על מה שחסר לכם</p>
-        <ul>{GOODS.map((g) => {
-          const on = taken.includes(g.name);
-          return (
-            <li key={g.name}>
-              <button aria-pressed={on} onClick={() => toggle(g.name)}>
-                <span className="stand"><Art good={g} /></span>
-                <span className="edge"><b>{g.name}</b><Tag price={g.price} plain={!on} /></span>
-              </button>
-            </li>
-          );
-        })}</ul>
-      </div>
     </section>
-  );
+    <section className="aisle" aria-labelledby="try">
+      <div className="try">
+        <div className="ways"><Start /><a className="more" href="#aisles">איך משתמשים</a></div>
+        <h2 id="try">נסו: הקישו על מה שחסר בבית</h2>
+        <p className="sum" role="status">{goods.length ? `${count(goods.length)}, ${about ? "בערך " : ""}${total.toFixed(2)} ₪` : "הרשימה ריקה"}</p>
+        {(ends.start || ends.end) && <div className="arrows">
+          <button aria-label="למוצרים הקודמים" disabled={!ends.start} onClick={() => move(1)}><Icon d="m9 5 7 7-7 7" /></button>
+          <button aria-label="לעוד מוצרים" disabled={!ends.end} onClick={() => move(-1)}><Icon d="m15 5-7 7 7 7" /></button>
+        </div>}
+      </div>
+      <ul ref={shelf} onScroll={look}>{GOODS.map((g) => {
+        const on = taken.includes(g.name);
+        return (
+          <li key={g.name}>
+            <button aria-pressed={on} onClick={() => toggle(g.name)}>
+              <span className="stand"><Art good={g} /></span>
+              <span className="edge"><b>{g.name}</b><Tag price={g.price} plain={!on} /></span>
+            </button>
+          </li>
+        );
+      })}</ul>
+    </section>
+  </>);
 }
 
 const CARES = ["רשימה שבועית", "מתכונים טעימים", "היסטוריית קניות", "מבצעים שווים", "שתף עם אחרים"];
@@ -92,7 +110,7 @@ function Cares() {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => { if (!document.hidden) setN((i) => (i + 1) % CARES.length); }, 2400);
+    const timer = setInterval(() => { if (!document.hidden) setN((i) => (i + 1) % CARES.length); }, 1400);
     return () => clearInterval(timer);
   }, []);
   return (
@@ -103,4 +121,4 @@ function Cares() {
   );
 }
 
-const Typing = () => <div className="said typing" role="img" aria-label="מלי מקליד"><i /><i /><i /></div>;
+const Typing = () => <div className="said typing" role="img" aria-label="מלי מקלידה"><i /><i /><i /></div>;
